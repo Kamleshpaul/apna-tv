@@ -173,7 +173,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     if (!mounted) return;
     _applyPhoneChrome();
     _openCurrent(_generation);
-    _showControls(focus: _playPauseFocus);
+    _showControls(focus: _restFocus);
   }
 
   /// A remote has its own back button.
@@ -269,7 +269,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _tuneTimer = Timer(_tuneDelay, () {
       if (mounted && generation == _generation) _openCurrent(generation);
     });
-    _requestFocusSoon(_playPauseFocus);
+    _requestFocusSoon(_restFocus);
     _restartHideTimer();
   }
 
@@ -347,7 +347,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       _hideTimer?.cancel();
       _recoverFocusIfLost();
     } else if (previousStatus == PlayerStatus.error && nextStatus != PlayerStatus.error) {
-      if (_controlsVisible && _openListKind == _ListKind.none) _requestFocusSoon(_playPauseFocus);
+      if (_controlsVisible && _openListKind == _ListKind.none) _requestFocusSoon(_restFocus);
       _restartHideTimer();
     } else if (previousStatus == PlayerStatus.paused && nextStatus == PlayerStatus.playing) {
       _restartHideTimer();
@@ -389,7 +389,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       } else if (_isError) {
         target = _tryAgainFocus;
       } else if (_controlsVisible) {
-        target = _playPauseFocus;
+        target = _restFocus;
       } else {
         target = _rootFocus;
       }
@@ -424,6 +424,10 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
 
   // ---------------------------------------------------------------------------
   // Controls visibility and focus
+
+  /// Where the focus waits. With a remote that is the picture and not a button, so that Left and
+  /// Right go on changing the channel while its details are shown.
+  FocusNode get _restFocus => _isTv ? _rootFocus : _playPauseFocus;
 
   /// A dialog is open above the player and keeps the focus.
   bool _covered = false;
@@ -652,7 +656,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
         _hideControls();
       }
     } else {
-      _showControls(focus: _isTv ? _playPauseFocus : null);
+      _showControls(focus: _isTv ? _rootFocus : null);
     }
   }
 
@@ -725,55 +729,38 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       return KeyEventResult.ignored;
     }
 
+    final back = key == LogicalKeyboardKey.arrowLeft, on = key == LogicalKeyboardKey.arrowRight;
+    final up = key == LogicalKeyboardKey.arrowUp, down = key == LogicalKeyboardKey.arrowDown;
+
+    // Among the buttons, Left and Right move along them and Up and Down leave them.
+    if (_controlsVisible && !_isError && _controlsFocusOrder.any((n) => n.hasPrimaryFocus)) {
+      if (back || on) {
+        _moveFocus(_controlsFocusOrder, back ? -1 : 1);
+        _poke();
+        return KeyEventResult.handled;
+      }
+      if (up || down) {
+        if (_shouldStayVisible) {
+          _rootFocus.requestFocus();
+        } else {
+          _hideControls();
+        }
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+
+    if (back || on) {
+      back ? _previousChannel() : _nextChannel();
+      return KeyEventResult.handled;
+    }
     if (_isError) {
-      if (key == LogicalKeyboardKey.arrowUp) {
-        _nextChannel();
-        return KeyEventResult.handled;
-      }
-      if (key == LogicalKeyboardKey.arrowDown) {
-        _previousChannel();
-        return KeyEventResult.handled;
-      }
-      if (key == LogicalKeyboardKey.arrowLeft) {
-        _moveFocus([_tryAgainFocus, _nextFocus], -1);
-        return KeyEventResult.handled;
-      }
-      if (key == LogicalKeyboardKey.arrowRight) {
-        _moveFocus([_tryAgainFocus, _nextFocus], 1);
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    }
-
-    if (_controlsVisible) {
-      if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowUp) {
-        _moveFocus(_controlsFocusOrder, -1);
-        _poke();
-        return KeyEventResult.handled;
-      }
-      if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.arrowDown) {
-        _moveFocus(_controlsFocusOrder, 1);
-        _poke();
-        return KeyEventResult.handled;
-      }
-      if (_selectKeys.contains(key) && !_controlsFocusOrder.any((n) => n.hasPrimaryFocus)) {
-        _requestFocusSoon(_playPauseFocus);
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    }
-
-    // Controls hidden.
-    if (key == LogicalKeyboardKey.arrowUp) {
-      _nextChannel();
+      if (!up && !down) return KeyEventResult.ignored;
+      _moveFocus([_tryAgainFocus, _nextFocus], up ? -1 : 1);
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.arrowDown) {
-      _previousChannel();
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.arrowLeft ||
-        key == LogicalKeyboardKey.arrowRight ||
+    if (up ||
+        down ||
         key == LogicalKeyboardKey.info ||
         key == LogicalKeyboardKey.contextMenu ||
         _selectKeys.contains(key)) {
@@ -1170,7 +1157,10 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                     if (next != null)
                       Expanded(
                         flex: 2,
-                        child: line('Next: ${next.title}  ·  ${_timeText(next.startMs)}', TextStyle(fontSize: 13, color: soft)),
+                        child: line(
+                          'Next: ${next.title}  ·  ${_timeText(next.startMs)}',
+                          TextStyle(fontSize: 13, color: soft),
+                        ),
                       ),
                   ],
                 ),

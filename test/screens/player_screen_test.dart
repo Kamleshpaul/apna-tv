@@ -423,7 +423,9 @@ void main() {
     final state = makeState();
     final fake = FakeTvPlayerController();
     await pumpPlayer(tester, state: state, fake: fake, list: channels, start: channels[0]);
+    await pressKey(tester, LogicalKeyboardKey.select);
     expect(buttonHasFocus(tester, const ValueKey('play-pause-button')), isTrue);
+    expect(fake.playCalls + fake.pauseCalls, 0);
 
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
     expect(buttonHasFocus(tester, const ValueKey('favourite-button')), isTrue);
@@ -435,28 +437,52 @@ void main() {
     await pressKey(tester, LogicalKeyboardKey.channelDown);
     await tester.pump(const Duration(milliseconds: 300));
     expect(fake.opens.last.channel.id, 'd');
-    expect(buttonHasFocus(tester, const ValueKey('play-pause-button')), isTrue);
+    expect(rootHasFocus(tester), isTrue);
     await finish(tester);
   });
 
-  testWidgets('Up and Down zap when the controls are hidden', (tester) async {
+  testWidgets('Left and Right change the channel again and again, also while the details show', (tester) async {
+    final state = makeState();
+    final fake = FakeTvPlayerController();
+    await pumpPlayer(tester, state: state, fake: fake, list: channels, start: channels[0]);
+    Future<void> zap(LogicalKeyboardKey key, String id) async {
+      await pressKey(tester, key);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(fake.opens.last.channel.id, id);
+      expect(find.byKey(const ValueKey('play-pause-button')), findsOneWidget);
+    }
+
+    await zap(LogicalKeyboardKey.arrowRight, 'b');
+    fake.emit(PlayerStatus.playing);
+    await tester.pump();
+    await zap(LogicalKeyboardKey.arrowRight, 'c');
+    await zap(LogicalKeyboardKey.arrowLeft, 'b');
+    fake.emit(PlayerStatus.playing);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('play-pause-button')), findsNothing);
+    await zap(LogicalKeyboardKey.arrowLeft, 'a');
+    await finish(tester);
+  });
+
+  testWidgets('Down opens the buttons and Down again leaves them', (tester) async {
     final state = makeState();
     final fake = FakeTvPlayerController();
     await pumpPlayer(tester, state: state, fake: fake, list: channels, start: channels[0]);
     fake.emit(PlayerStatus.playing);
     await tester.pump();
-    await tester.pump(const Duration(seconds: 6));
-
-    await pressKey(tester, LogicalKeyboardKey.arrowUp);
+    for (final key in [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowUp]) {
+      await pressKey(tester, key);
+      expect(buttonHasFocus(tester, const ValueKey('play-pause-button')), isTrue);
+      await pressKey(tester, key);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const ValueKey('play-pause-button')), findsNothing);
+      expect(rootHasFocus(tester), isTrue);
+    }
+    await pressKey(tester, LogicalKeyboardKey.arrowRight);
     await tester.pump(const Duration(milliseconds: 300));
     expect(fake.opens.last.channel.id, 'b');
-
-    fake.emit(PlayerStatus.playing);
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 6));
-    await pressKey(tester, LogicalKeyboardKey.arrowDown);
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(fake.opens.last.channel.id, 'a');
     await finish(tester);
   });
 
@@ -616,7 +642,7 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('with an error, OK uses its buttons and Up/Down change channel', (tester) async {
+  testWidgets('with an error, OK uses its buttons and Left/Right change channel', (tester) async {
     final state = makeState();
     final fake = FakeTvPlayerController();
     await pumpPlayer(tester, state: state, fake: fake, list: channels, start: channels[0]);
@@ -624,9 +650,9 @@ void main() {
     await tester.pump();
     expect(buttonHasFocus(tester, const ValueKey('try-again-button')), isTrue);
 
-    await pressKey(tester, LogicalKeyboardKey.arrowRight);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
     expect(buttonHasFocus(tester, const ValueKey('next-channel-button')), isTrue);
-    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
+    await pressKey(tester, LogicalKeyboardKey.arrowUp);
     expect(buttonHasFocus(tester, const ValueKey('try-again-button')), isTrue);
 
     await pressKey(tester, LogicalKeyboardKey.select);
@@ -634,7 +660,7 @@ void main() {
 
     fake.emit(PlayerStatus.error, error: 'Stream unavailable');
     await tester.pump();
-    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    await pressKey(tester, LogicalKeyboardKey.arrowLeft);
     await tester.pump(const Duration(milliseconds: 300));
     expect(fake.opens.last.channel.id, 'd');
     await finish(tester);
