@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../models/models.dart';
+import 'mpv_player.dart';
 
 enum PlayerStatus { idle, buffering, playing, paused, error }
 
@@ -38,10 +39,16 @@ class PlayerState {
   final bool captionsOn;
 }
 
-/// A Mac: laid out like a television, used with keyboard and mouse.
 bool get onMac => defaultTargetPlatform == TargetPlatform.macOS;
+bool get onWindows => defaultTargetPlatform == TargetPlatform.windows;
 
-/// Controls the native Media3 (on a Mac: AVPlayer) player shown by [TvPlayerView]. Calls made before the native view
+/// Laid out like a television, used with keyboard and mouse.
+bool get onDesktop => onMac || onWindows;
+
+/// Passes a call on to whatever plays the video.
+typedef PlayerCall = Future<void> Function(String method, [Object? arguments]);
+
+/// Controls the native Media3 player (AVPlayer on a Mac, mpv on Windows) shown by [TvPlayerView]. Calls made before the native view
 /// exists are applied once it does (the last open/quality/fill wins).
 class TvPlayerController extends ValueNotifier<PlayerState> {
   TvPlayerController({this.resolve}) : super(const PlayerState());
@@ -54,7 +61,7 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
 
   static const _viewType = 'my_tv/player';
 
-  MethodChannel? _channel;
+  PlayerCall? _channel;
   int? _viewId;
   bool _disposed = false;
   Future<void> _chain = Future<void>.value();
@@ -66,7 +73,7 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
   bool? _pendingFill;
 
   /// Whether the picture fills the screen; only looked at where Flutter draws it.
-  final _fill = ValueNotifier(false);
+  final ValueNotifier<bool> filled = ValueNotifier(false);
   bool? _pendingPlay;
   bool? _pendingCaptions;
   int? _pendingAudio;
@@ -141,7 +148,7 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
 
   /// true = fill the screen and crop, false = fit.
   Future<void> setFill(bool fill) async {
-    _pendingFill = _fill.value = fill;
+    _pendingFill = filled.value = fill;
     await _send('setFill', {'fill': fill});
   }
 
@@ -163,16 +170,15 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
     _channel = null;
     _viewId = null;
     if (channel != null) {
-      channel.setMethodCallHandler(null);
       unawaited(_sendDispose(channel));
     }
-    _fill.dispose();
+    filled.dispose();
     super.dispose();
   }
 
-  Future<void> _sendDispose(MethodChannel channel) async {
+  Future<void> _sendDispose(PlayerCall channel) async {
     try {
-      await channel.invokeMethod<void>('dispose');
+      await channel('dispose');
     } catch (_) {
       return;
     }
@@ -184,7 +190,7 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
     return _enqueue(() async {
       if (_disposed || !identical(_channel, channel)) return;
       try {
-        await channel.invokeMethod<void>(method, arguments);
+        await channel(method, arguments);
       } catch (_) {
         // The native view may already be gone (teardown race). Native
         // playback errors are reported through state, not this future.
@@ -207,31 +213,40 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
 
   void _attach(int viewId) {
     if (_disposed) {
-      unawaited(_sendDispose(MethodChannel('${_viewType}_$viewId')));
+      unawaited(_sendDispose(MethodChannel('${_viewType}_$viewId').invokeMethod<void>));
       return;
     }
     if (_viewId == viewId && _channel != null) return;
     _detach(_viewId);
-    final channel = MethodChannel('${_viewType}_$viewId');
+    final channel = MethodChannel('${_viewType}_$viewId')
+      ..setMethodCallHandler((call) async {
+        if (_viewId == viewId && call.method == 'state') report(call.arguments);
+      });
+    _use(viewId, channel.invokeMethod<void>);
+  }
+
+  void _use(int viewId, PlayerCall channel) {
     _channel = channel;
     _viewId = viewId;
-    channel.setMethodCallHandler(_handleNativeCall);
     unawaited(_applyPending(channel));
   }
 
+  /// Lets a player written in Dart do the work; it tells how it is doing through [report].
+  void attachPlayer(PlayerCall player) => _use(identityHashCode(player), player);
+  void detachPlayer(PlayerCall player) => _detach(identityHashCode(player));
+
   void _detach(int? viewId) {
     if (viewId == null || _viewId != viewId) return;
-    _channel?.setMethodCallHandler(null);
     _channel = null;
     _viewId = null;
   }
 
-  Future<void> _applyPending(MethodChannel channel) {
+  Future<void> _applyPending(PlayerCall channel) {
     return _enqueue(() async {
       Future<void> invoke(String method, [Object? arguments]) async {
         if (_disposed || !identical(_channel, channel)) return;
         try {
-          await channel.invokeMethod<void>(method, arguments);
+          await channel(method, arguments);
         } catch (_) {
           return;
         }
@@ -273,11 +288,10 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
     });
   }
 
-  Future<Object?> _handleNativeCall(MethodCall call) async {
-    if (_disposed || call.method != 'state') return null;
-    if (_wanted != null && _pendingChannel == null) return null; // still about the previous channel
-    final arguments = call.arguments;
-    if (arguments is! Map) return null;
+  /// Takes in a state sent by the player.
+  void report(Object? arguments) {
+    if (_disposed || (_wanted != null && _pendingChannel == null)) return; // still about the previous channel
+    if (arguments is! Map) return;
     final rawTracks = arguments['audioTracks'];
     final tracks = <AudioTrack>[
       if (rawTracks is List)
@@ -289,7 +303,6 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
               selected: track['selected'] == true,
             ),
     ];
-    if (_disposed) return null;
     try {
       value = PlayerState(
         status:
@@ -303,9 +316,7 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
       );
     } catch (_) {
       // Disposed while a late native event was in flight; ignore it.
-      return null;
     }
-    return null;
   }
 }
 
@@ -313,7 +324,11 @@ class TvPlayerView extends StatelessWidget {
   const TvPlayerView({super.key, required this.controller});
   final TvPlayerController controller;
   @override
-  Widget build(BuildContext context) => onMac ? _TexturePlayer(controller: controller) : _PlayerView(controller: controller);
+  Widget build(BuildContext context) => switch (defaultTargetPlatform) {
+    TargetPlatform.macOS => _TexturePlayer(controller: controller),
+    TargetPlatform.windows => MpvPlayerView(controller: controller),
+    _ => _PlayerView(controller: controller),
+  };
 }
 
 class _PlayerView extends StatefulWidget {
@@ -429,13 +444,13 @@ class _TexturePlayerState extends State<_TexturePlayer> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.controller, widget.controller._fill]),
+    listenable: Listenable.merge([widget.controller, widget.controller.filled]),
     builder: (context, _) {
       final PlayerState(:videoWidth, :videoHeight) = widget.controller.value;
       final id = _id;
       if (id == null || videoWidth == 0 || videoHeight == 0) return const SizedBox.expand();
       return FittedBox(
-        fit: widget.controller._fill.value ? BoxFit.cover : BoxFit.contain,
+        fit: widget.controller.filled.value ? BoxFit.cover : BoxFit.contain,
         clipBehavior: Clip.hardEdge,
         child: SizedBox(
           width: videoWidth.toDouble(),

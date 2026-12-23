@@ -199,7 +199,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   }
 
   /// A remote has its own back button.
-  bool get _showBack => !_isTv || onMac;
+  bool get _showBack => !_isTv || onDesktop;
 
   void _applyPhoneChrome() {
     if (_isTv || !mounted) return;
@@ -421,7 +421,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!mounted || onMac) return; // a Mac's window may play on behind others
+    if (!mounted || onDesktop) return; // a computer's window may play on behind others
     switch (state) {
       case AppLifecycleState.paused || AppLifecycleState.hidden:
         // A channel still loading counts too, or it would start playing behind other apps.
@@ -701,7 +701,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       return KeyEventResult.handled;
     }
 
-    if (onMac && key == LogicalKeyboardKey.space) {
+    if (onDesktop && key == LogicalKeyboardKey.space) {
       if (isDown) _togglePlayPause();
       return KeyEventResult.handled;
     }
@@ -857,7 +857,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                 ),
               ),
               MouseRegion(
-                onHover: onMac ? (_) => _showControls() : null,
+                onHover: onDesktop ? (_) => _showControls() : null,
                 cursor: _controlsVisible ? MouseCursor.defer : SystemMouseCursors.none,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,

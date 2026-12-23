@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -28,12 +29,20 @@ Future<void> main() async {
       systemNavigationBarContrastEnforced: false,
     ),
   );
+  if (onWindows) {
+    MediaKit.ensureInitialized();
+    HardwareKeyboard.instance.addHandler((e) {
+      if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.f11) return false;
+      unawaited(const MethodChannel('my_tv/window').invokeMethod<void>('fullscreen'));
+      return true;
+    });
+  }
   final dirs = await Future.wait([getApplicationSupportDirectory(), getApplicationCacheDirectory()]);
   final store = Store(dirs[0]);
   final state = AppState(
     net: Net(Directory(p.join(dirs[1].path, 'sources'))),
     store: store,
-    isTv: onMac || await _isTelevision(),
+    isTv: onDesktop || await _isTelevision(),
     jio: JioClient(),
     settings: await store.load(),
   );

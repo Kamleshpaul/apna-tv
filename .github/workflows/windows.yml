@@ -1,0 +1,65 @@
+# A trial of Apna TV for Windows. The app is left on the branch windows-build, which only ever has
+# one commit, with a picture of it playing a channel.
+name: Windows
+
+on:
+  push:
+    branches: [mac]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          cache: true
+      - run: flutter config --enable-windows-desktop
+      - run: flutter build windows --release
+      - name: Pack
+        run: |
+          $app = 'build/windows/x64/runner/Release'
+          # Computers without Visual C++ need these next to the app.
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
+          Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT/*.dll" |
+            Where-Object Name -match '^(msvcp140|vcruntime140|vcruntime140_1)\.dll$' | Copy-Item -Destination $app
+          mkdir out | Out-Null
+          Rename-Item $app 'Apna TV'
+          Compress-Archive 'build/windows/x64/runner/Apna TV' out/ApnaTV-windows.zip
+          Get-ChildItem out, 'build/windows/x64/runner/Apna TV' | Select-Object Name, Length
+      - name: Play a channel
+        run: |
+          $dir = "$env:APPDATA/com.personal/my_tv"
+          mkdir -Force $dir | Out-Null
+          '{"resumeLast": true, "recent": ["sam:IN24000097Q"]}' | Set-Content "$dir/settings.json"
+          $p = Start-Process 'build/windows/x64/runner/Apna TV/my_tv.exe' -PassThru
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          foreach ($n in 1, 2) {
+            Start-Sleep 25
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+            $i.Save("$PWD/out/shot$n.png")
+          }
+          "Still running: $(-not $p.HasExited)"
+      - name: Leave the app on windows-build
+        if: always()
+        shell: bash
+        run: |
+          cd out
+          git init -q -b windows-build
+          git add .
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Windows build of ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" windows-build

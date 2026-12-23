@@ -93,7 +93,8 @@ class JioAccount {
   String toString() => 'JioAccount(signedIn: $signedIn)';
 }
 
-/// Where the account is kept: encrypted, with a key held by Android's Keystore, or in the Mac's keychain.
+/// Where the account is kept: encrypted, with a key held by Android's Keystore, or by the Mac's
+/// keychain or Windows.
 class JioVault {
   const JioVault();
   static const _storage = FlutterSecureStorage(
