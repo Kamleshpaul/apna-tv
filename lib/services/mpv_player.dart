@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart' hide PlayerState;
 import 'package:media_kit_video/media_kit_video.dart';
@@ -51,6 +52,7 @@ class _MpvPlayerViewState extends State<MpvPlayerView> {
       }),
       // mpv also reports small faults it gets over by itself; only this one means there is no channel.
       now.error.listen((text) {
+        debugPrint('mpv: $text');
         if (!_started && text.startsWith('Failed to open')) _fail("This channel isn't available right now.");
       }),
     ];
