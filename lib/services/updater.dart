@@ -27,11 +27,13 @@ class Updater {
 
   late final Future<String> version = _app.invokeMethod<String>('version').then((v) => v ?? '');
 
+  bool _installing = false;
+
   File get _file => File(p.join(dir.path, 'update.apk'));
 
   /// Null when the installed app is the newest. Throws when GitHub can't be asked.
   Future<AppUpdate?> check() async {
-    if (await _file.exists()) await _file.delete(); // from the last update
+    if (!_installing && await _file.exists()) await _file.delete(); // from the last update
     final reply = await _http
         .get(Uri.parse(_latest), headers: {'accept': 'application/vnd.github+json'})
         .timeout(const Duration(seconds: 20));
@@ -65,6 +67,15 @@ class Updater {
   /// Downloads [update], telling [onProgress] how much is there (0–1), and starts installing it. The
   /// app is closed when that works, so this only comes back with an error.
   Future<void> install(AppUpdate update, void Function(double) onProgress) async {
+    _installing = true;
+    try {
+      await _install(update, onProgress);
+    } finally {
+      _installing = false;
+    }
+  }
+
+  Future<void> _install(AppUpdate update, void Function(double) onProgress) async {
     final reply = await _http.send(http.Request('GET', update.url)).timeout(const Duration(seconds: 25));
     if (reply.statusCode != 200) throw HttpException('HTTP ${reply.statusCode}');
     await dir.create(recursive: true);

@@ -79,7 +79,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         actions: [
           if (progress == null)
             DialogButtons([
-              PillButton(label: 'Later', onTap: () => Navigator.of(context).pop()),
+              PillButton(label: 'Cancel', onTap: () => Navigator.of(context).pop()),
               PillButton(
                 label: _error == null ? 'Update' : 'Try again',
                 primary: true,

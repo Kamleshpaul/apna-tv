@@ -100,7 +100,7 @@ void main() {
       await tester.pump();
     }
     expect(find.text('The update was not installed.'), findsOneWidget);
-    await tester.tap(find.text('Later'));
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.text('Update available'), findsNothing);
   });

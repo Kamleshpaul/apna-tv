@@ -10,6 +10,7 @@ import 'package:my_tv/screens/player_screen.dart';
 import 'package:my_tv/screens/shell.dart';
 import 'package:my_tv/services/net.dart';
 import 'package:my_tv/services/store.dart';
+import 'package:my_tv/services/updater.dart';
 import 'package:my_tv/theme/theme.dart';
 import 'package:my_tv/widgets/channel_card.dart';
 import 'package:my_tv/widgets/motion.dart';
@@ -26,6 +27,16 @@ class _FakeNet extends Net {
   }) async => throw const SocketException('fake network');
 }
 
+class _FakeUpdater extends Updater {
+  _FakeUpdater() : super(isTv: true, dir: Directory.systemTemp);
+  String? released;
+  @override
+  Future<AppUpdate?> check() async => switch (released) {
+    null => null,
+    final v => AppUpdate(version: v, url: Uri.parse('https://x/tv'), size: 3),
+  };
+}
+
 class FakeAppState extends AppState {
   FakeAppState({
     required Directory dir,
@@ -34,6 +45,7 @@ class FakeAppState extends AppState {
     List<Channel> channels = const [],
     Map<Source, Catalog>? catalogs,
     bool loading = false,
+    super.updater,
   }) : _channels = channels,
        _catalogs = catalogs ?? _deriveCatalogs(channels),
        _loading = loading,
@@ -209,6 +221,7 @@ Future<FakeAppState> _pumpShell(
   List<Channel>? channels,
   Map<Source, Catalog>? catalogs,
   bool loading = false,
+  Updater? updater,
 }) async {
   final dir = Directory.systemTemp.createTempSync('mytv_shell_test_');
   addTearDown(() {
@@ -229,6 +242,7 @@ Future<FakeAppState> _pumpShell(
     channels: channels ?? _fixtures(),
     catalogs: catalogs,
     loading: loading,
+    updater: updater,
   );
   addTearDown(state.dispose);
   await tester.pumpWidget(
@@ -1086,5 +1100,29 @@ void main() {
     expect(title('Favourites'), findsNothing);
     expect(FocusManager.instance.primaryFocus!.context, isNotNull);
     expect(FocusManager.instance.primaryFocus, isNot(isA<FocusScopeNode>()));
+  });
+
+  testWidgets('a release made while the app is open is offered, and after Cancel only the next one', (tester) async {
+    final updater = _FakeUpdater();
+    await _pumpShell(tester, isTv: true, size: const Size(960, 540), updater: updater);
+    final popup = find.text('Update available');
+    Future<void> wait() async {
+      await tester.pump(const Duration(minutes: 15));
+      await tester.pumpAndSettle();
+    }
+
+    await wait();
+    expect(popup, findsNothing);
+    updater.released = '0.1.1';
+    await wait();
+    expect(popup, findsOneWidget);
+    expect(find.textContaining('0.1.1'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await wait();
+    expect(popup, findsNothing);
+    updater.released = '0.1.2';
+    await wait();
+    expect(find.textContaining('0.1.2'), findsOneWidget);
   });
 }

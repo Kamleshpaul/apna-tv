@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -62,11 +64,14 @@ class _ShellState extends State<Shell> {
     _state.addListener(_maybeResume);
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeResume());
     _lifecycle = AppLifecycleListener(onResume: _lookForUpdate);
+    if (_state.updater != null)
+      _updateTimer = Timer.periodic(const Duration(minutes: 15), (_) => _lookForUpdate(always: true));
     _lookForUpdate();
   }
 
   @override
   void dispose() {
+    _updateTimer?.cancel();
     _lifecycle.dispose();
     _scrolled.dispose();
     _state.removeListener(_maybeResume);
@@ -104,15 +109,23 @@ class _ShellState extends State<Shell> {
 
   AppUpdate? _update;
   DateTime? _askedAt;
+  Timer? _updateTimer;
   late final AppLifecycleListener _lifecycle;
 
-  /// Looks for a new release at start, and when a television that is never switched off wakes up.
-  Future<void> _lookForUpdate() async {
+  /// The version last offered. After Cancel it isn't offered again until the app is started anew.
+  String? _offered;
+  bool _offering = false;
+
+  /// Looks for a new release at start, on coming back to the app and every quarter of an hour. GitHub
+  /// answers 60 questions an hour from one home, so coming back often doesn't ask each time.
+  Future<void> _lookForUpdate({bool always = false}) async {
     final updater = _state.updater, asked = _askedAt;
-    if (updater == null || (asked != null && DateTime.now().difference(asked) < const Duration(hours: 12))) return;
+    if (updater == null || _offering) return;
+    if (!always && asked != null && DateTime.now().difference(asked) < const Duration(minutes: 5)) return;
     _askedAt = DateTime.now();
     try {
-      _update = await updater.check();
+      final update = await updater.check();
+      _update = update?.version == _offered ? null : update;
     } catch (e) {
       debugPrint('Update check: $e'); // next time
     }
@@ -121,12 +134,16 @@ class _ShellState extends State<Shell> {
 
   /// Never over a channel being watched; it waits until the user is back here.
   void _offerUpdate() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       final update = _update;
-      if (!mounted || update == null || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      if (!mounted || update == null || _offering || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
       _update = null;
-      showUpdateDialog(context, _state.updater!, update);
+      _offered = update.version;
+      _offering = true;
+      await showUpdateDialog(context, _state.updater!, update);
+      _offering = false;
     });
+    WidgetsBinding.instance.ensureVisualUpdate(); // nothing may be moving when the timer finds one
   }
 
   @override
