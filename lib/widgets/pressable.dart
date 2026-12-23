@@ -102,7 +102,7 @@ class _PressableState extends State<Pressable> {
       Scrollable.ensureVisible(
         context,
         alignment: 0.5,
-        duration: const Duration(milliseconds: 220),
+        duration: Duration(milliseconds: lite ? 120 : 220),
         curve: Motion.curve,
       );
     }
@@ -131,18 +131,19 @@ class _PressableState extends State<Pressable> {
           onLongPress: widget.onLongPress,
           child: AnimatedScale(
             scale: (show ? widget.scale : 1) * (_down ? 0.95 : 1),
-            duration: _down ? const Duration(milliseconds: 80) : Motion.normal,
-            curve: _down ? Curves.easeOut : Motion.spring,
+            duration: _down ? const Duration(milliseconds: 80) : (lite ? Motion.quick : Motion.normal),
+            curve: _down || lite ? Curves.easeOut : Motion.spring,
             child: AnimatedContainer(
               duration: Motion.quick,
               decoration: ShapeDecoration(
                 shape: Tok.shape(widget.radius),
                 shadows: [
-                  BoxShadow(
-                    color: Colors.white.withValues(alpha: show && widget.glow ? 0.3 : 0),
-                    blurRadius: 26,
-                    spreadRadius: 1,
-                  ),
+                  if (!lite)
+                    BoxShadow(
+                      color: Colors.white.withValues(alpha: show && widget.glow ? 0.3 : 0),
+                      blurRadius: 26,
+                      spreadRadius: 1,
+                    ),
                 ],
               ),
               foregroundDecoration: ShapeDecoration(

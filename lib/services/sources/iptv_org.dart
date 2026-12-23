@@ -25,23 +25,64 @@ Future<Catalog> fetchIptvOrg(Net net, {required bool hideAdult, bool force = fal
     }
   }
 
-  final (channels, streams, logos, categories) =
-      await (file('channels'), file('streams'), extra('logos'), extra('categories')).wait;
+  final (channels, streams, logos, categories) = await (
+    file('channels'),
+    file('streams'),
+    extra('logos'),
+    extra('categories'),
+  ).wait;
   final found = await _join(channels, streams, logos, categories, hideAdult);
   return Catalog(channels: found, regions: const [homeRegion], warnings: warnings);
 }
 
 // On its own, so that only the file names are sent to the other isolate.
 Future<List<Channel>> _join(String channels, String streams, String? logos, String? categories, bool hideAdult) =>
-    Isolate.run(
-      () => iptvOrgChannels(
+    Isolate.run(() {
+      // The files list the whole world, 18 MB of it. Reading that at every start is too much for a
+      // television, so what was found is kept until one of them is newer.
+      final kept = File('$channels.$appCountry${hideAdult ? '' : '-all'}.1');
+      final from = [channels, streams, ?logos, ?categories];
+      try {
+        final at = kept.lastModifiedSync();
+        if (from.every((path) => !File(path).lastModifiedSync().isAfter(at))) {
+          return [for (final row in jsonDecode(kept.readAsStringSync()) as List) _unpack(row as List)];
+        }
+      } catch (_) {
+        // Not there yet, or broken: read them all.
+      }
+      final found = iptvOrgChannels(
         channels: _rows(channels),
         streams: _rows(streams),
         logos: _rows(logos),
         categories: _rows(categories),
         hideAdult: hideAdult,
-      ),
-    );
+      );
+      if (logos != null && categories != null) {
+        try {
+          File('${kept.path}.tmp')
+            ..writeAsStringSync(jsonEncode([for (final c in found) _pack(c)]))
+            ..renameSync(kept.path);
+        } catch (_) {
+          // Only slower next time.
+        }
+      }
+      return found;
+    });
+
+List<Object?> _pack(Channel c) => [c.id, c.name, c.url, c.description, c.logo, c.group, c.isHd, c.headers];
+
+Channel _unpack(List<dynamic> r) => Channel(
+  id: r[0] as String,
+  source: Source.iptvOrg,
+  name: r[1] as String,
+  url: r[2] as String,
+  description: r[3] as String,
+  logo: r[4] as String,
+  group: r[5] as String,
+  region: appCountry,
+  isHd: r[6] as bool,
+  headers: (r[7] as Map).cast<String, String>(),
+);
 
 Iterable<Map<dynamic, dynamic>> _rows(String? path) {
   if (path == null) return const [];

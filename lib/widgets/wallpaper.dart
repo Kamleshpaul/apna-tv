@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
+import '../theme/theme.dart';
 
 /// Address of the picture whose colours fill the background; empty for the app's own colours.
 final wallpaper = ValueNotifier<String>('');
@@ -87,7 +88,7 @@ class _WallpaperState extends State<Wallpaper> {
   @override
   Widget build(BuildContext context) => RepaintBoundary(
     child: AnimatedSwitcher(
-      duration: const Duration(milliseconds: 900),
+      duration: lite ? Duration.zero : const Duration(milliseconds: 900),
       layoutBuilder: (child, old) => Stack(fit: StackFit.expand, children: [...old, ?child]),
       child: CustomPaint(key: ValueKey(_image), painter: _WallpaperPainter(_image), size: Size.infinite),
     ),
@@ -101,18 +102,37 @@ class _WallpaperPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final box = Offset.zero & size;
-    canvas.drawRect(box, Paint()..color = const Color(0xFF08080C));
     if (image case final image?) {
       canvas.drawImageRect(
         image,
         Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
         box,
-        Paint()..filterQuality = FilterQuality.medium,
+        Paint()
+          ..filterQuality = FilterQuality.medium
+          // White text has to stay readable on the brightest of shows.
+          ..colorFilter = const ColorFilter.mode(Color(0x80000000), BlendMode.srcATop),
       );
-      // White text has to stay readable on the brightest of shows.
-      canvas.drawRect(box, Paint()..color = Colors.black.withValues(alpha: 0.5));
       return;
     }
+    if (lite) {
+      // Three lights over the whole screen are too much for every frame.
+      const small = Size(320, 180);
+      _kept ??= () {
+        final recorder = ui.PictureRecorder();
+        _lights(Canvas(recorder), small);
+        return recorder.endRecording().toImageSync(320, 180);
+      }();
+      canvas.drawImageRect(_kept!, Offset.zero & small, box, Paint()..filterQuality = FilterQuality.medium);
+      return;
+    }
+    _lights(canvas, size);
+  }
+
+  static ui.Image? _kept;
+
+  static void _lights(Canvas canvas, Size size) {
+    final box = Offset.zero & size;
+    canvas.drawRect(box, Paint()..color = const Color(0xFF08080C));
     void light(Alignment at, double reach, Color color) {
       final circle = Rect.fromCircle(center: at.withinRect(box), radius: size.longestSide * reach);
       canvas.drawRect(

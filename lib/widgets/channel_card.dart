@@ -57,7 +57,9 @@ class Cut extends StatelessWidget {
         ),
       ),
     ),
-    child: ClipRSuperellipse(borderRadius: BorderRadius.circular(radius), child: child),
+    child: lite
+        ? ClipRRect(borderRadius: BorderRadius.circular(radius), child: child)
+        : ClipRSuperellipse(borderRadius: BorderRadius.circular(radius), child: child),
   );
 }
 
@@ -132,7 +134,7 @@ class ChannelCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     scale: 1.06,
-    onFocus: () => wallpaperOf(channel),
+    onFocus: lite ? null : () => wallpaperOf(channel),
     glow: false,
     frame: false,
     onTap: () => openPlayer(context, channel, list),
@@ -223,7 +225,7 @@ class ChannelRow extends StatelessWidget {
     scale: 1,
     glow: false,
     radius: Tok.radius,
-    onFocus: () => wallpaperOf(channel),
+    onFocus: lite ? null : () => wallpaperOf(channel),
     onTap: () => openPlayer(context, channel, list),
     onLongPress: () => showChannelMenu(context, channel),
     builder: (context, focused) => Row(

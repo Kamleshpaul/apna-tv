@@ -306,6 +306,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
+    final melted = [nowP.photo, nowP.poster].firstWhere((u) => u.startsWith('http'), orElse: () => '');
     final double height = (screen.height * 0.74).clamp(300.0, 480.0).toDouble();
     return Stack(
       children: [
@@ -314,21 +315,23 @@ class _HomeScreenState extends State<HomeScreen> {
           top: 0,
           width: math.min(screen.width * 0.72, height * 16 / 9).floorToDouble(),
           height: height,
-          child: _Melt(
-            from: Alignment.bottomCenter,
-            to: Alignment.topCenter,
-            until: 0.6,
-            child: _Melt(
-              from: Alignment.centerLeft,
-              to: Alignment.centerRight,
-              until: 0.7,
-              child: Entrance(
-                key: ValueKey('picture ${channel.id}'),
-                offset: Offset.zero,
-                child: ShowPicture(channel, sharp: true, align: const Alignment(0, -0.9)),
-              ),
-            ),
-          ),
+          child: lite && melted.isNotEmpty
+              ? MeltedPicture(melted)
+              : _Melt(
+                  from: Alignment.bottomCenter,
+                  to: Alignment.topCenter,
+                  until: 0.6,
+                  child: _Melt(
+                    from: Alignment.centerLeft,
+                    to: Alignment.centerRight,
+                    until: 0.7,
+                    child: Entrance(
+                      key: ValueKey('picture ${channel.id}'),
+                      offset: Offset.zero,
+                      child: ShowPicture(channel, sharp: true, align: const Alignment(0, -0.9)),
+                    ),
+                  ),
+                ),
         ),
         Container(
           constraints: BoxConstraints(minHeight: height - 24),

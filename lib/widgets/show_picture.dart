@@ -1,4 +1,4 @@
-import 'dart:ui' show ImageByteFormat;
+import 'dart:ui' as ui show Image, ImageByteFormat, PictureRecorder;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -79,7 +79,7 @@ class _LogoPlateState extends State<LogoPlate> {
     final url = _url;
     final width = info.image.width;
     try {
-      final data = await info.image.toByteData(format: ImageByteFormat.rawStraightRgba);
+      final data = await info.image.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
       if (data != null) _grounds[url] = groundOf(data.buffer.asUint8List(), width);
     } catch (_) {
       return; // stays on glass
@@ -127,8 +127,8 @@ class _LogoPlateState extends State<LogoPlate> {
               : CachedNetworkImage(
                   imageUrl: _url,
                   fit: BoxFit.contain,
-                  memCacheWidth: 480,
-                  fadeInDuration: Motion.normal,
+                  memCacheWidth: lite ? 280 : 480,
+                  fadeInDuration: lite ? Duration.zero : Motion.normal,
                   placeholder: (_, _) => const SizedBox.shrink(),
                   errorWidget: (_, _, _) => fallback,
                 ),
@@ -172,10 +172,94 @@ class ShowPicture extends StatelessWidget {
       imageUrl: url,
       fit: BoxFit.cover,
       alignment: align,
-      memCacheWidth: sharp ? 1280 : (upright ? 420 : 640),
-      fadeInDuration: Motion.normal,
+      memCacheWidth: sharp ? 1280 : (upright ? (lite ? 280 : 420) : (lite ? 540 : 640)),
+      fadeInDuration: lite ? Duration.zero : Motion.normal,
       placeholder: (_, _) => const ColoredBox(color: _clear),
       errorWidget: (_, _, _) => LogoPlate(channel, foot: foot),
     );
   }
+}
+
+/// A show's picture that melts into the page below and on its left. Masks are slow, so this puts
+/// them on the picture once and then only draws the result.
+class MeltedPicture extends StatefulWidget {
+  const MeltedPicture(this.url, {super.key});
+  final String url;
+
+  @override
+  State<MeltedPicture> createState() => _MeltedPictureState();
+}
+
+class _MeltedPictureState extends State<MeltedPicture> {
+  static const _box = Rect.fromLTWH(0, 0, 1280, 720);
+  ImageStream? _stream;
+  late final _listener = ImageStreamListener(_melt, onError: (_, _) {});
+  ui.Image? _image;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(MeltedPicture old) {
+    super.didUpdateWidget(old);
+    if (old.url != widget.url) _load();
+  }
+
+  void _load() {
+    _stream?.removeListener(_listener);
+    _stream = ResizeImage(CachedNetworkImageProvider(widget.url), width: 1280).resolve(ImageConfiguration.empty)
+      ..addListener(_listener);
+  }
+
+  Future<void> _melt(ImageInfo info, bool _) async {
+    final url = widget.url;
+    final size = Size(info.image.width.toDouble(), info.image.height.toDouble());
+    final fitted = applyBoxFit(BoxFit.cover, size, _box.size);
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder, _box)
+      ..drawImageRect(
+        info.image,
+        const Alignment(0, -0.9).inscribe(fitted.source, Offset.zero & size),
+        _box,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+    for (final (from, to, until) in const [
+      (Alignment.bottomCenter, Alignment.topCenter, 0.6),
+      (Alignment.centerLeft, Alignment.centerRight, 0.7),
+    ]) {
+      canvas.drawRect(
+        _box,
+        Paint()
+          ..blendMode = BlendMode.dstIn
+          ..shader = LinearGradient(
+            begin: from,
+            end: to,
+            colors: const [Colors.transparent, Colors.black],
+            stops: [0.02, until],
+          ).createShader(_box),
+      );
+    }
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(_box.width.toInt(), _box.height.toInt());
+    picture.dispose();
+    info.dispose();
+    if (!mounted || url != widget.url) return image.dispose();
+    final old = _image;
+    setState(() => _image = image);
+    old?.dispose();
+  }
+
+  @override
+  void dispose() {
+    _stream?.removeListener(_listener);
+    _image?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      RawImage(image: _image, fit: BoxFit.cover, alignment: Alignment.topRight, filterQuality: FilterQuality.medium);
 }

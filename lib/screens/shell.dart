@@ -449,8 +449,11 @@ class _ShellState extends State<Shell> {
                       // Home's picture shows behind the menu; what scrolls up goes behind the wallpaper.
                       ValueListenableBuilder(
                         valueListenable: _scrolled,
-                        builder: (context, scrolled, child) =>
-                            AnimatedOpacity(opacity: scrolled ? 1 : 0, duration: Motion.quick, child: child),
+                        builder: (context, scrolled, child) => AnimatedOpacity(
+                          opacity: scrolled ? 1 : 0,
+                          duration: lite ? Duration.zero : Motion.quick,
+                          child: child,
+                        ),
                         child: ClipRect(
                           child: OverflowBox(
                             alignment: Alignment.topCenter,
@@ -508,10 +511,12 @@ class _PageMoveState extends State<_PageMove> with SingleTickerProviderStateMixi
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: _t,
-    child: SlideTransition(position: _slide, child: widget.child),
-  );
+  Widget build(BuildContext context) => lite
+      ? widget.child
+      : FadeTransition(
+          opacity: _t,
+          child: SlideTransition(position: _slide, child: widget.child),
+        );
 }
 
 /// The phone's floating bar. The highlight slides to the page that is opened.

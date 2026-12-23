@@ -52,6 +52,15 @@ class _GlassPainter extends CustomPainter {
     final whole = at(0);
     if (shade > 0) canvas.drawPath(whole, Paint()..color = Colors.black.withValues(alpha: shade));
     canvas.drawPath(whole, Paint()..color = Colors.white.withValues(alpha: light));
+    if (lite) {
+      canvas.drawPath(
+        at(0.5),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..color = Colors.white.withValues(alpha: 0.24),
+      );
+      return;
+    }
     // Light comes from above left and leaves below right; the inner line is the glass's thickness.
     void edge(double inset, double width, List<double> strengths) => canvas.drawPath(
       at(inset),

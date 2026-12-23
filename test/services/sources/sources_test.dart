@@ -69,6 +69,32 @@ void main() {
       ],
     );
 
+    test('the world list is read once, and again when it is newer', () async {
+      final dir = Directory.systemTemp.createTempSync();
+      addTearDown(() => dir.deleteSync(recursive: true));
+      void write(String name, List<Map> rows) =>
+          File('${dir.path}/iptv-org-$name.json').writeAsStringSync(jsonEncode(rows));
+      write('channels', [{'id': 'Z.in', 'name': 'Zed', 'country': 'IN', 'categories': ['news'], 'network': 'Net'}]);
+      write('streams', [{'channel': 'Z.in', 'url': 'http://s/z.m3u8', 'quality': '1080p', 'referrer': 'http://r'}]);
+      write('logos', [{'channel': 'Z.in', 'url': 'http://l/z'}]);
+      write('categories', [{'id': 'news', 'name': 'News!'}]);
+      Future<List<Object?>> read() async {
+        final [c] = (await fetchIptvOrg(Net(dir), hideAdult: true)).channels;
+        return [c.id, c.source, c.name, c.url, c.description, c.logo, c.group, c.region, c.isHd, '${c.headers}'];
+      }
+
+      final first = await read();
+      final streams = File('${dir.path}/iptv-org-streams.json');
+      final at = streams.lastModifiedSync();
+      streams
+        ..writeAsStringSync('not read again')
+        ..setLastModifiedSync(at);
+      expect(await read(), first);
+      write('streams', [{'channel': 'Z.in', 'url': 'http://s/new.m3u8'}]);
+      streams.setLastModifiedSync(DateTime.now().add(const Duration(seconds: 5)));
+      expect((await read())[3], 'http://s/new.m3u8');
+    });
+
     test('only open Indian channels, by name', () {
       final list = join();
       expect([for (final c in list) c.id], ['iptv:a.in', 'iptv:Z.in']);

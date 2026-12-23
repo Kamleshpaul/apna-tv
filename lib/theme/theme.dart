@@ -3,6 +3,11 @@ import 'package:flutter/material.dart';
 /// The room the television's menu takes at the top of a page.
 const tvMenuHeight = 82.0;
 
+/// Set at start on televisions, whose graphics chips are weak: the same look, drawn with less work.
+/// Nothing that covers the screen moves or fades, and light, shadows and masks are left out or
+/// painted once and kept.
+bool lite = false;
+
 abstract final class Tok {
   static const bg = Color(0xFF000000);
   static const surface = Color(0xFF141417);
@@ -30,6 +35,8 @@ abstract final class Tok {
   /// The outline of everything: corners that flow into the sides instead of starting at a point.
   static OutlinedBorder shape(double radius, {BorderSide side = BorderSide.none}) => radius >= 50
       ? StadiumBorder(side: side)
+      : lite
+      ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius), side: side)
       : RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(radius), side: side);
 
   /// What is chosen or most important is white, with black on it.

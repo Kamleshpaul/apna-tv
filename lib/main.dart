@@ -15,6 +15,7 @@ import 'services/net.dart';
 import 'services/store.dart';
 import 'services/tv_player.dart';
 import 'services/updater.dart';
+import 'theme/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,6 +42,8 @@ Future<void> main() async {
   final dirs = await Future.wait([getApplicationSupportDirectory(), getApplicationCacheDirectory()]);
   final store = Store(dirs[0]);
   final isTv = onDesktop || await _isTelevision();
+  lite = isTv && !onDesktop;
+  if (lite) PaintingBinding.instance.imageCache.maximumSizeBytes = 48 << 20; // half; memory is short too
   final state = AppState(
     net: Net(Directory(p.join(dirs[1].path, 'sources'))),
     store: store,

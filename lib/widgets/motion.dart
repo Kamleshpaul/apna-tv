@@ -46,7 +46,7 @@ class _EntranceState extends State<Entrance> with SingleTickerProviderStateMixin
   late final _c = AnimationController(
     vsync: this,
     duration: Motion.slow + Duration(milliseconds: _wait),
-    value: widget.enabled ? 0 : 1,
+    value: widget.enabled && !lite ? 0 : 1,
   );
   late final _t = CurvedAnimation(
     parent: _c,
@@ -67,17 +67,19 @@ class _EntranceState extends State<Entrance> with SingleTickerProviderStateMixin
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: _t,
-    child: AnimatedBuilder(
-      animation: _t,
-      child: widget.child,
-      builder: (context, child) => Transform.translate(
-        offset: widget.offset * (1 - _t.value),
-        child: Transform.scale(scale: widget.scaleFrom + (1 - widget.scaleFrom) * _t.value, child: child),
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => lite
+      ? widget.child
+      : FadeTransition(
+          opacity: _t,
+          child: AnimatedBuilder(
+            animation: _t,
+            child: widget.child,
+            builder: (context, child) => Transform.translate(
+              offset: widget.offset * (1 - _t.value),
+              child: Transform.scale(scale: widget.scaleFrom + (1 - widget.scaleFrom) * _t.value, child: child),
+            ),
+          ),
+        );
 }
 
 /// Shows and hides [builder]'s widget with a fade and a slide from [offset] (in its own sizes).
@@ -93,7 +95,12 @@ class Reveal extends StatefulWidget {
 }
 
 class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: Motion.normal, reverseDuration: Motion.quick, value: 0);
+  late final _c = AnimationController(
+    vsync: this,
+    duration: lite ? Duration.zero : Motion.normal,
+    reverseDuration: lite ? Duration.zero : Motion.quick,
+    value: 0,
+  );
   late final _t = CurvedAnimation(parent: _c, curve: Motion.curve, reverseCurve: Curves.easeIn);
   late final _slide = Tween(begin: widget.offset, end: Offset.zero).animate(_t);
 
@@ -135,12 +142,15 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
 /// Runs a controller round and round, and leaves it still when the device asks for less motion.
 abstract class LoopState<T extends StatefulWidget> extends State<T> with SingleTickerProviderStateMixin {
   Duration get period;
+
+  /// Whether it still moves on a television.
+  bool get essential => false;
   late final loop = AnimationController(vsync: this, duration: period, value: 0.35);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (MediaQuery.disableAnimationsOf(context) || (lite && !essential)) {
       loop.stop();
     } else if (!loop.isAnimating) {
       loop.repeat();
@@ -212,21 +222,23 @@ class _ShimmerState extends LoopState<Shimmer> {
   Duration get period => const Duration(milliseconds: 1500);
 
   @override
-  Widget build(BuildContext context) => RepaintBoundary(
-    child: AnimatedBuilder(
-      animation: loop,
-      child: widget.child,
-      builder: (context, child) => ShaderMask(
-        blendMode: BlendMode.srcATop,
-        shaderCallback: (box) => LinearGradient(
-          begin: Alignment(-2.4 + 4 * loop.value, -0.4),
-          end: Alignment(-0.8 + 4 * loop.value, 0.4),
-          colors: const [Color(0xFF9A9AA2), Colors.white, Color(0xFF9A9AA2)],
-        ).createShader(box),
-        child: child,
-      ),
-    ),
-  );
+  Widget build(BuildContext context) => lite
+      ? widget.child
+      : RepaintBoundary(
+          child: AnimatedBuilder(
+            animation: loop,
+            child: widget.child,
+            builder: (context, child) => ShaderMask(
+              blendMode: BlendMode.srcATop,
+              shaderCallback: (box) => LinearGradient(
+                begin: Alignment(-2.4 + 4 * loop.value, -0.4),
+                end: Alignment(-0.8 + 4 * loop.value, 0.4),
+                colors: const [Color(0xFF9A9AA2), Colors.white, Color(0xFF9A9AA2)],
+              ).createShader(box),
+              child: child,
+            ),
+          ),
+        );
 }
 
 class Bone extends StatelessWidget {
@@ -310,6 +322,9 @@ class _SignalRingsState extends LoopState<SignalRings> {
   Duration get period => const Duration(milliseconds: 2100);
 
   @override
+  bool get essential => true; // without it, tuning looks like hanging
+
+  @override
   Widget build(BuildContext context) => Semantics(
     label: 'Loading',
     child: RepaintBoundary(
@@ -353,39 +368,40 @@ class _RingsPainter extends CustomPainter {
 class GrowRoute<T> extends PageRouteBuilder<T> {
   GrowRoute({required WidgetBuilder builder, required this.from})
     : super(
-        transitionDuration: const Duration(milliseconds: 360),
-        reverseTransitionDuration: const Duration(milliseconds: 260),
+        transitionDuration: lite ? Duration.zero : const Duration(milliseconds: 360),
+        reverseTransitionDuration: lite ? Duration.zero : const Duration(milliseconds: 260),
         pageBuilder: (context, _, _) => builder(context),
       );
 
   final Rect? from;
 
   @override
-  Widget buildTransitions(BuildContext context, Animation<double> a, Animation<double> _, Widget child) =>
-      LayoutBuilder(
-        builder: (context, box) {
-          final full = Offset.zero & box.biggest;
-          final start =
-              from ?? Rect.fromCenter(center: full.center, width: full.width * 0.7, height: full.height * 0.7);
-          return AnimatedBuilder(
-            animation: a,
-            child: child,
-            builder: (context, child) {
-              // Always the same widgets, so the page keeps its state when the move ends.
-              final t = Curves.easeInOutCubicEmphasized.transform(a.value);
-              final rect = Rect.lerp(start, full, t)!;
-              return Opacity(
-                opacity: (a.value * 5).clamp(0, 1),
-                child: ClipRRect(
-                  clipper: _RectClip(rect, Tok.radius * (1 - t)),
-                  clipBehavior: a.isCompleted ? Clip.none : Clip.antiAlias,
-                  child: child,
-                ),
-              );
-            },
-          );
-        },
-      );
+  Widget buildTransitions(BuildContext context, Animation<double> a, Animation<double> _, Widget child) => lite
+      ? child
+      : LayoutBuilder(
+          builder: (context, box) {
+            final full = Offset.zero & box.biggest;
+            final start =
+                from ?? Rect.fromCenter(center: full.center, width: full.width * 0.7, height: full.height * 0.7);
+            return AnimatedBuilder(
+              animation: a,
+              child: child,
+              builder: (context, child) {
+                // Always the same widgets, so the page keeps its state when the move ends.
+                final t = Curves.easeInOutCubicEmphasized.transform(a.value);
+                final rect = Rect.lerp(start, full, t)!;
+                return Opacity(
+                  opacity: (a.value * 5).clamp(0, 1),
+                  child: ClipRRect(
+                    clipper: _RectClip(rect, Tok.radius * (1 - t)),
+                    clipBehavior: a.isCompleted ? Clip.none : Clip.antiAlias,
+                    child: child,
+                  ),
+                );
+              },
+            );
+          },
+        );
 }
 
 class _RectClip extends CustomClipper<RRect> {
