@@ -12,6 +12,7 @@ import 'providers/app_state.dart';
 import 'services/jio/jio_client.dart';
 import 'services/net.dart';
 import 'services/store.dart';
+import 'services/tv_player.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,15 +30,18 @@ Future<void> main() async {
   );
   final dirs = await Future.wait([getApplicationSupportDirectory(), getApplicationCacheDirectory()]);
   final store = Store(dirs[0]);
-  final features = (await DeviceInfoPlugin().androidInfo).systemFeatures;
-  final isTv = features.contains('android.software.leanback') || features.contains('android.hardware.type.television');
   final state = AppState(
     net: Net(Directory(p.join(dirs[1].path, 'sources'))),
     store: store,
-    isTv: isTv,
+    isTv: onMac || await _isTelevision(),
     jio: JioClient(),
     settings: await store.load(),
   );
   runApp(AppScope(state: state, child: const ApnaTvApp()));
   unawaited(state.refresh());
+}
+
+Future<bool> _isTelevision() async {
+  final features = (await DeviceInfoPlugin().androidInfo).systemFeatures;
+  return features.contains('android.software.leanback') || features.contains('android.hardware.type.television');
 }

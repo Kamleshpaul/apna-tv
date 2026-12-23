@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -20,6 +21,7 @@ class PlayerState {
   const PlayerState({
     this.status = PlayerStatus.idle,
     this.error,
+    this.videoWidth = 0,
     this.videoHeight = 0,
     this.audioTracks = const [],
     this.hasCaptions = false,
@@ -29,13 +31,17 @@ class PlayerState {
 
   /// A readable sentence when [status] is error.
   final String? error;
+  final int videoWidth;
   final int videoHeight;
   final List<AudioTrack> audioTracks;
   final bool hasCaptions;
   final bool captionsOn;
 }
 
-/// Controls the native Media3 player shown by [TvPlayerView]. Calls made before the native view
+/// A Mac: laid out like a television, used with keyboard and mouse.
+bool get onMac => defaultTargetPlatform == TargetPlatform.macOS;
+
+/// Controls the native Media3 (on a Mac: AVPlayer) player shown by [TvPlayerView]. Calls made before the native view
 /// exists are applied once it does (the last open/quality/fill wins).
 class TvPlayerController extends ValueNotifier<PlayerState> {
   TvPlayerController({this.resolve}) : super(const PlayerState());
@@ -58,6 +64,9 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
   Channel? _pendingChannel;
   Quality? _pendingQuality;
   bool? _pendingFill;
+
+  /// Whether the picture fills the screen; only looked at where Flutter draws it.
+  final _fill = ValueNotifier(false);
   bool? _pendingPlay;
   bool? _pendingCaptions;
   int? _pendingAudio;
@@ -132,7 +141,7 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
 
   /// true = fill the screen and crop, false = fit.
   Future<void> setFill(bool fill) async {
-    _pendingFill = fill;
+    _pendingFill = _fill.value = fill;
     await _send('setFill', {'fill': fill});
   }
 
@@ -157,6 +166,7 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
       channel.setMethodCallHandler(null);
       unawaited(_sendDispose(channel));
     }
+    _fill.dispose();
     super.dispose();
   }
 
@@ -285,6 +295,7 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
         status:
             PlayerStatus.values.asNameMap()[arguments['status']] ?? PlayerStatus.idle,
         error: arguments['error'] as String?,
+        videoWidth: (arguments['videoWidth'] as num?)?.toInt() ?? 0,
         videoHeight: (arguments['videoHeight'] as num?)?.toInt() ?? 0,
         audioTracks: tracks,
         hasCaptions: arguments['hasCaptions'] == true,
@@ -302,7 +313,7 @@ class TvPlayerView extends StatelessWidget {
   const TvPlayerView({super.key, required this.controller});
   final TvPlayerController controller;
   @override
-  Widget build(BuildContext context) => _PlayerView(controller: controller);
+  Widget build(BuildContext context) => onMac ? _TexturePlayer(controller: controller) : _PlayerView(controller: controller);
 }
 
 class _PlayerView extends StatefulWidget {
@@ -369,4 +380,69 @@ class _PlayerViewState extends State<_PlayerView> {
       ),
     );
   }
+}
+
+/// The Mac's player draws into a texture; see macos/Runner/TvPlayer.swift.
+class _TexturePlayer extends StatefulWidget {
+  const _TexturePlayer({required this.controller});
+  final TvPlayerController controller;
+
+  @override
+  State<_TexturePlayer> createState() => _TexturePlayerState();
+}
+
+class _TexturePlayerState extends State<_TexturePlayer> {
+  static const _players = MethodChannel(TvPlayerController._viewType);
+  int? _id;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_create());
+  }
+
+  Future<void> _create() async {
+    final id = await _players.invokeMethod<int>('create');
+    if (id == null) return;
+    if (!mounted) return _players.invokeMethod<void>('release', id);
+    setState(() => _id = id);
+    widget.controller._attach(id);
+  }
+
+  @override
+  void didUpdateWidget(_TexturePlayer old) {
+    super.didUpdateWidget(old);
+    if (_id case final id? when old.controller != widget.controller) {
+      old.controller._detach(id);
+      widget.controller._attach(id);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_id case final id?) {
+      widget.controller._detach(id);
+      unawaited(_players.invokeMethod<void>('release', id));
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([widget.controller, widget.controller._fill]),
+    builder: (context, _) {
+      final PlayerState(:videoWidth, :videoHeight) = widget.controller.value;
+      final id = _id;
+      if (id == null || videoWidth == 0 || videoHeight == 0) return const SizedBox.expand();
+      return FittedBox(
+        fit: widget.controller._fill.value ? BoxFit.cover : BoxFit.contain,
+        clipBehavior: Clip.hardEdge,
+        child: SizedBox(
+          width: videoWidth.toDouble(),
+          height: videoHeight.toDouble(),
+          child: Texture(textureId: id),
+        ),
+      );
+    },
+  );
 }

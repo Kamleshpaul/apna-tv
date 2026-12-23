@@ -1,0 +1,35 @@
+# A trial of Apna TV for Mac. The app is left on the branch mac-build, which only ever has one commit.
+name: Mac
+
+on:
+  push:
+    branches: [mac]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+          cache: true
+      - run: flutter config --enable-macos-desktop
+      - run: flutter build macos --release
+      - name: Leave the app on mac-build
+        run: |
+          mkdir out && cd out
+          ditto -c -k --keepParent "../build/macos/Build/Products/Release/Apna TV.app" ApnaTV-mac.zip
+          ls -lh
+          git init -q -b mac-build
+          git add ApnaTV-mac.zip
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Mac build of ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" mac-build

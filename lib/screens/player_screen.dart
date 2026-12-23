@@ -198,6 +198,9 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _showControls(focus: _playPauseFocus);
   }
 
+  /// A remote has its own back button.
+  bool get _showBack => !_isTv || onMac;
+
   void _applyPhoneChrome() {
     if (_isTv || !mounted) return;
     _swallow(
@@ -418,7 +421,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!mounted) return;
+    if (!mounted || onMac) return; // a Mac's window may play on behind others
     switch (state) {
       case AppLifecycleState.paused || AppLifecycleState.hidden:
         // A channel still loading counts too, or it would start playing behind other apps.
@@ -491,7 +494,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
 
   List<FocusNode> get _controlsFocusOrder {
     final nodes = <FocusNode>[];
-    if (!_isTv) nodes.add(_backFocus);
+    if (_showBack) nodes.add(_backFocus);
     nodes
       ..add(_playPauseFocus)
       ..add(_favouriteFocus)
@@ -698,6 +701,11 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       return KeyEventResult.handled;
     }
 
+    if (onMac && key == LogicalKeyboardKey.space) {
+      if (isDown) _togglePlayPause();
+      return KeyEventResult.handled;
+    }
+
     final digit = _digitKeys[key];
     if (digit != null) {
       if (isDown && _openListKind == _ListKind.none && _digitBuffer.length < 4) _onDigit(digit);
@@ -848,11 +856,15 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                   child: _backdrop(channel),
                 ),
               ),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _onTapToggle,
-                onVerticalDragEnd: _onVerticalDragEnd,
-                child: const SizedBox.expand(),
+              MouseRegion(
+                onHover: onMac ? (_) => _showControls() : null,
+                cursor: _controlsVisible ? MouseCursor.defer : SystemMouseCursors.none,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _onTapToggle,
+                  onVerticalDragEnd: _onVerticalDragEnd,
+                  child: const SizedBox.expand(),
+                ),
               ),
               IgnorePointer(
                 child: Reveal(visible: waiting, builder: (_) => _tuning(channel, gutter)),
@@ -976,7 +988,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
         padding: EdgeInsets.fromLTRB(gutter, _isTv ? 28 : 10, gutter, 34),
         child: Row(
           children: [
-            if (!_isTv)
+            if (_showBack)
               Pressable(
                 key: const ValueKey('phone-back-button'),
                 focusNode: _backFocus,
