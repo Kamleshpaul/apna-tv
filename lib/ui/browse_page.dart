@@ -319,7 +319,7 @@ class _BrowsePageState extends State<BrowsePage> {
           final (value, label, count) = options[i];
           return Padding(
             padding: EdgeInsets.only(right: i == options.length - 1 ? 0 : 8, top: 4, bottom: 4),
-            child: PillButton(
+            child: _Tab(
               label: '$label (${_fmtCount(count)})',
               selected: _source == value,
               onTap: () => _setSource(value),
@@ -364,7 +364,7 @@ class _BrowsePageState extends State<BrowsePage> {
         final o = options[i];
         final selected = _category == o.value;
         return Padding(
-          padding: const EdgeInsets.only(bottom: 8),
+          padding: EdgeInsets.zero,
           child: Pressable(
             label: '${o.name}, ${_fmtCount(o.count)} channels',
             selected: selected,
@@ -374,7 +374,7 @@ class _BrowsePageState extends State<BrowsePage> {
               constraints: const BoxConstraints(minHeight: 52),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: selected ? Colors.white : Colors.white.withValues(alpha: focused ? 0.16 : 0.05),
+                color: Colors.white.withValues(alpha: focused ? 0.16 : 0),
                 borderRadius: BorderRadius.circular(Tok.radius),
               ),
               child: Row(
@@ -385,17 +385,17 @@ class _BrowsePageState extends State<BrowsePage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: selected ? Tok.onFill : Tok.text,
+                        color: selected ? Tok.text : Tok.muted,
                         fontSize: 15,
                         fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text(_fmtCount(o.count), style: TextStyle(color: selected ? Tok.onFill : Tok.muted, fontSize: 13)),
+                  Text(_fmtCount(o.count), style: const TextStyle(color: Tok.muted, fontSize: 13)),
                   if (selected) ...[
                     const SizedBox(width: 6),
-                    const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Tok.onFill),
+                    const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Tok.accent),
                   ],
                 ],
               ),
@@ -506,6 +506,50 @@ class _BrowsePageState extends State<BrowsePage> {
   }
 }
 
+/// A word to choose, underlined when it is chosen.
+class _Tab extends StatelessWidget {
+  const _Tab({required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+    label: label,
+    selected: selected,
+    scale: 1,
+    glow: false,
+    frame: false,
+    onTap: onTap,
+    builder: (context, focused) => Padding(
+      padding: const EdgeInsets.only(right: 18),
+      child: IntrinsicWidth(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AnimatedDefaultTextStyle(
+              duration: Motion.quick,
+              style: DefaultTextStyle.of(context).style.copyWith(
+                color: selected || focused ? Tok.text : Tok.muted,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+              child: Text(label, maxLines: 1),
+            ),
+            const SizedBox(height: 6),
+            AnimatedContainer(
+              duration: Motion.normal,
+              height: 2,
+              color: focused ? Colors.white : Tok.accent.withValues(alpha: selected ? 1 : 0),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class _RegionPicker extends StatelessWidget {
   const _RegionPicker({
     required this.title,
@@ -535,7 +579,7 @@ class _RegionPicker extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 52),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: isSelected ? Colors.white : Colors.white.withValues(alpha: focused ? 0.16 : 0.05),
+            color: Colors.white.withValues(alpha: focused ? 0.16 : 0),
             borderRadius: BorderRadius.circular(Tok.radius),
           ),
           child: Row(
@@ -546,7 +590,7 @@ class _RegionPicker extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: isSelected ? Tok.onFill : Tok.text,
+                    color: isSelected ? Tok.text : Tok.muted,
                     fontSize: 16,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   ),
@@ -554,11 +598,11 @@ class _RegionPicker extends StatelessWidget {
               ),
               Text(
                 _fmtCount(option.count),
-                style: TextStyle(color: isSelected ? Tok.onFill : Tok.muted, fontSize: 13),
+                style: const TextStyle(color: Tok.muted, fontSize: 13),
               ),
               if (isSelected) ...[
                 const SizedBox(width: 6),
-                const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Tok.onFill),
+                const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Tok.accent),
               ],
             ],
           ),

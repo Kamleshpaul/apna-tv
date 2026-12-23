@@ -34,15 +34,15 @@ InputDecoration fieldDecoration(String? label, {String? hint}) =>
       constraints: const BoxConstraints(minHeight: 52),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(Tok.radius),
         borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(Tok.radius),
         borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.24)),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(Tok.radius),
         borderSide: const BorderSide(color: Colors.white, width: 2),
       ),
     );

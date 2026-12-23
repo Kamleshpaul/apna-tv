@@ -331,8 +331,21 @@ class JioClient {
     // JioTV's day ends some hours after midnight in India, so late at night the next one is needed.
     final soon = _clock().add(const Duration(hours: 1)).millisecondsSinceEpoch;
     if (shows.isEmpty || shows.last.endMs < soon) shows.addAll(await _day(id, 1));
-    return shows;
+    final now = _clock().millisecondsSinceEpoch;
+    return [
+      for (final show in shows)
+        if (show.endMs > now) show,
+    ];
   }
+
+  static String _art(String path) =>
+      path.isEmpty || path.startsWith('http') ? path : 'https://jiotv.catchup.cdn.jio.com/dare_images/shows/$path';
+
+  static String _upright(Map<dynamic, dynamic> show) => switch (show['assets']) {
+    {'3:4': {'episode': final String path}} when path.isNotEmpty => path,
+    {'3:4': {'program': final String path}} => path,
+    _ => '',
+  };
 
   Future<List<Programme>> _day(String id, int offset) async {
     try {
@@ -344,7 +357,13 @@ class JioClient {
       return [
         for (final show in reply.json.objects('epg'))
           if ((show.number('startEpoch'), show.number('endEpoch')) case (final int start, final int end) when end > start)
-            Programme(show.text('showname'), start, end),
+            Programme(
+              show.text('showname'),
+              start,
+              end,
+              photo: _art(show.text('episodePoster')),
+              poster: _art(_upright(show)),
+            ),
       ]..sort((a, b) => a.startMs.compareTo(b.startMs));
     } on JioError {
       return [];

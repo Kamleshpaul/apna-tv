@@ -7,7 +7,6 @@ import '../core/app_state.dart';
 import '../core/models.dart';
 import '../jio/jio_client.dart';
 import 'form_field.dart';
-import 'glass.dart';
 import 'jio_sign_in.dart';
 import 'motion.dart';
 import 'pressable.dart';
@@ -112,53 +111,37 @@ class _SettingsPageState extends State<SettingsPage> {
 
   static const _note = TextStyle(color: Tok.muted, fontSize: 15, height: 1.4);
 
-  static const _colours = [
-    Color(0xFF0A7AFF),
-    Color(0xFFE8433F),
-    Color(0xFF2FA84F),
-    Color(0xFF9A4FE0),
-    Color(0xFFE07F12),
-    Color(0xFF6C6C75),
-  ];
-
-  /// A titled card.
-  Widget _section(int index, IconData icon, String title, List<Widget> children) => Entrance(
-    key: ValueKey(title),
-    index: index * 2,
-    enabled: _opening.elapsedMilliseconds < 500,
-    child: Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Glass(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(color: _colours[index], borderRadius: BorderRadius.circular(9)),
-                    child: Icon(icon, size: 18, color: Colors.white),
-                  ),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Text(
-                      title,
-                      style: const TextStyle(color: Tok.text, fontSize: 18, fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              ...children,
-            ],
-          ),
+  /// A heading with what belongs to it, parted from the section before by a line.
+  Widget _section(int index, String title, List<Widget> children) {
+    final heading = Text(
+      title,
+      style: const TextStyle(color: Tok.text, fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4),
+    );
+    final body = Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
+    return Entrance(
+      key: ValueKey(title),
+      index: index * 2,
+      enabled: _opening.elapsedMilliseconds < 500,
+      child: Container(
+        decoration: const BoxDecoration(border: Border(top: BorderSide(color: Tok.hairline))),
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: LayoutBuilder(
+          builder: (context, box) => box.maxWidth < 640
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [heading, const SizedBox(height: 10), body],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: 250, child: heading),
+                    Expanded(child: body),
+                  ],
+                ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _playlistRow(AppState state, Playlist playlist) {
     final host = Uri.tryParse(playlist.url)?.host ?? '';
@@ -207,7 +190,7 @@ class _SettingsPageState extends State<SettingsPage> {
         const PageTitle('Settings'),
         const SizedBox(height: 18),
         if (state.jio != null)
-          _section(0, CupertinoIcons.device_phone_portrait, 'JioTV', [
+          _section(0, 'JioTV', [
             Text(
               state.jioSignedIn
                   ? 'You are signed in. JioTV channels are on Home and in Browse.'
@@ -223,7 +206,7 @@ class _SettingsPageState extends State<SettingsPage> {
               onTap: () => unawaited(state.jioSignedIn ? _jioSignOut() : _jioSignIn()),
             ),
           ]),
-        _section(1, CupertinoIcons.play_fill, 'Playback', [
+        _section(1, 'Playback', [
           const Text(
             'Default quality',
             style: TextStyle(color: Tok.text, fontSize: 16, fontWeight: FontWeight.w600),
@@ -245,7 +228,7 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: state.setResumeLast,
           ),
         ]),
-        _section(2, CupertinoIcons.antenna_radiowaves_left_right, 'Sources', [
+        _section(2, 'Sources', [
           _ToggleRow(
             title: 'Samsung TV Plus',
             value: settings.samsungEnabled,
@@ -263,7 +246,7 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: (on) => unawaited(state.setHideAdult(on)),
           ),
         ]),
-        _section(3, CupertinoIcons.music_note_list, 'Playlists', [
+        _section(3, 'Playlists', [
           if (settings.playlists.isEmpty)
             const Text('No playlists yet.', style: _note)
           else
@@ -276,7 +259,7 @@ class _SettingsPageState extends State<SettingsPage> {
             onTap: () => unawaited(_openAddPlaylist()),
           ),
         ]),
-        _section(4, CupertinoIcons.tv, 'Channels', [
+        _section(4, 'Channels', [
           for (final source in Source.values)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
@@ -311,7 +294,7 @@ class _SettingsPageState extends State<SettingsPage> {
               child: Text(w, style: const TextStyle(color: Tok.muted, fontSize: 13)),
             ),
         ]),
-        _section(5, CupertinoIcons.clock_fill, 'Recent channels and favourites', [
+        _section(5, 'Recent channels and favourites', [
           Wrap(
             spacing: 10,
             runSpacing: 10,
@@ -351,12 +334,12 @@ class _ToggleRow extends StatelessWidget {
     return Pressable(
       label: title,
       selected: value,
-      scale: 1.02,
+      scale: 1,
       glow: false,
       onTap: () => onChanged(!value),
       builder: (context, focused) => Container(
         constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
             Expanded(

@@ -24,10 +24,16 @@ enum Quality {
 
 /// One show in a channel's schedule.
 class Programme {
-  const Programme(this.title, this.startMs, this.endMs);
+  const Programme(this.title, this.startMs, this.endMs, {this.photo = '', this.poster = ''});
   final String title;
   final int startMs;
   final int endMs;
+
+  /// Address of a wide (16:9) picture of the show, or empty.
+  final String photo;
+
+  /// Address of an upright (3:4) one.
+  final String poster;
 
   bool isLiveAt(int nowMs) => nowMs >= startMs && nowMs < endMs;
 

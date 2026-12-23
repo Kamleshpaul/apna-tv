@@ -15,9 +15,6 @@ abstract final class Motion {
   static const spring = Curves.easeOutBack;
 }
 
-/// The colour the page glows in; follows the channel that has focus on a television.
-final ambient = ValueNotifier<Color>(const Color(0xFF3A2A12));
-
 /// Fades and slides [child] in when it first appears. Give neighbours a growing [index] and they
 /// follow each other.
 class Entrance extends StatefulWidget {
@@ -223,7 +220,7 @@ class _ShimmerState extends LoopState<Shimmer> {
         shaderCallback: (box) => LinearGradient(
           begin: Alignment(-2.4 + 4 * loop.value, -0.4),
           end: Alignment(-0.8 + 4 * loop.value, 0.4),
-          colors: const [Tok.surface, Color(0xFF2C353D), Tok.surface],
+          colors: const [Tok.surface, Color(0xFF2A2A2E), Tok.surface],
         ).createShader(box),
         child: child,
       ),
@@ -267,7 +264,7 @@ class ProgressLine extends StatelessWidget {
         widthFactor: v.clamp(0.0, 1.0),
         heightFactor: 1,
         child: DecoratedBox(
-          decoration: BoxDecoration(gradient: Tok.accentFill, borderRadius: BorderRadius.circular(height)),
+          decoration: BoxDecoration(color: Tok.accent, borderRadius: BorderRadius.circular(height)),
         ),
       ),
     ),

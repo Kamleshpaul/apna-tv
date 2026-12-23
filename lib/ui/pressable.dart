@@ -18,6 +18,7 @@ class Pressable extends StatefulWidget {
     this.scale = 1.05,
     this.radius = Tok.radius,
     this.glow = true,
+    this.frame = true,
     this.label,
     this.selected,
   });
@@ -34,6 +35,9 @@ class Pressable extends StatefulWidget {
 
   /// Light around the item while it has focus.
   final bool glow;
+
+  /// White line around the item while it has focus; without it [builder] has to show the focus.
+  final bool frame;
 
   /// Replaces the child's own text for screen readers.
   final String? label;
@@ -135,7 +139,7 @@ class _PressableState extends State<Pressable> {
               ),
               foregroundDecoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(widget.radius),
-                border: Border.all(color: Colors.white.withValues(alpha: show ? 1 : 0), width: 2.5),
+                border: Border.all(color: Colors.white.withValues(alpha: show && widget.frame ? 1 : 0), width: 2.5),
               ),
               child: widget.builder(context, show),
             ),
@@ -146,7 +150,7 @@ class _PressableState extends State<Pressable> {
   }
 }
 
-/// A pill button built on [Pressable]. [primary] fills it with the accent colour.
+/// A flat button built on [Pressable]. [primary] makes it white.
 class PillButton extends StatelessWidget {
   const PillButton({
     super.key,
@@ -179,7 +183,6 @@ class PillButton extends StatelessWidget {
       onTap: onTap,
       focusNode: focusNode,
       autofocus: autofocus,
-      radius: 24,
       selected: selected,
       builder: (context, focused) => AnimatedContainer(
         duration: Motion.normal,
@@ -187,19 +190,8 @@ class PillButton extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 48),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
         decoration: BoxDecoration(
-          // Both as gradients, so that one fades into the other.
-          gradient: filled
-              ? Tok.fill
-              : LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withValues(alpha: focused ? 0.4 : 0.26),
-                    Colors.white.withValues(alpha: focused ? 0.24 : 0.09),
-                  ],
-                ),
-          border: Border.all(color: Colors.white.withValues(alpha: filled ? 0 : 0.24)),
-          borderRadius: BorderRadius.circular(24),
+          color: filled ? Tok.fill : Colors.white.withValues(alpha: focused ? 0.28 : 0.14),
+          borderRadius: BorderRadius.circular(Tok.radius),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

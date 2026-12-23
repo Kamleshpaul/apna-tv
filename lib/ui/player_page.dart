@@ -900,7 +900,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             decoration: BoxDecoration(
               color: const Color(0xD91C1C21),
               border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(Tok.panelRadius),
             ),
             child: child,
           ),
@@ -909,20 +909,18 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
     ),
   );
 
-  /// The channel's colour, shown until there is a picture.
-  Widget _backdrop(Channel channel) {
-    final tint = Tok.tint(channel.name);
-    return AnimatedContainer(
-      duration: Motion.slow,
-      decoration: BoxDecoration(
-        gradient: RadialGradient(
-          center: const Alignment(0, -0.35),
-          radius: 1.1,
-          colors: [Color.lerp(tint, Colors.black, 0.25)!, Color.lerp(tint, Colors.black, 0.88)!],
-        ),
-      ),
-    );
-  }
+  /// The show's photo, dimmed, until there is a picture.
+  Widget _backdrop(Channel channel) => ColoredBox(
+    color: Colors.black,
+    child: channel.nowAt(DateTime.now().millisecondsSinceEpoch)?.photo.isNotEmpty ?? false
+        ? Opacity(opacity: 0.4, child: ShowPicture(channel, sharp: true))
+        : null,
+  );
+
+  static Widget _logo(Channel channel) => ClipRRect(
+    borderRadius: BorderRadius.circular(Tok.pictureRadius),
+    child: LogoPlate(channel),
+  );
 
   Widget _tuning(Channel channel, double gutter) {
     final screen = MediaQuery.sizeOf(context);
@@ -944,7 +942,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               key: ValueKey(channel.id),
               width: size * 0.44,
               height: size * 0.3,
-              child: LogoTile(channel, padding: 10, radius: 18),
+              child: _logo(channel),
             ),
           ),
         ),
@@ -1115,7 +1113,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             SizedBox(
               width: _isTv ? 100 : 78,
               height: _isTv ? 56 : 44,
-              child: LogoTile(channel, padding: 7, radius: 14),
+              child: _logo(channel),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -1187,7 +1185,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             decoration: BoxDecoration(
               color: const Color(0xEB1C1C21),
               border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(Tok.panelRadius),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1263,7 +1261,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                     decoration: BoxDecoration(
                       color: const Color(0xEB1C1C21),
                       border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(Tok.panelRadius),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -1332,7 +1330,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: focused ? 0.2 : 0),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(Tok.radius),
         ),
         child: Row(
           children: [

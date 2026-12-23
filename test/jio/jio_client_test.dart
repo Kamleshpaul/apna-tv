@@ -148,13 +148,24 @@ void main() {
     fake.routes['/getepg/get'] = (r) => http.Response(
       jsonEncode({
         'epg': r.url.queryParameters['offset'] == '0'
-            ? [{'showname': 'Late', 'startEpoch': ms - 1000, 'endEpoch': '${ms + 60000}'}, {'showname': 'Bad', 'startEpoch': 5}]
+            ? [
+                {'showname': 'Over', 'startEpoch': ms - 9000, 'endEpoch': ms - 1000},
+                {
+                  'showname': 'Late', 'startEpoch': ms - 1000, 'endEpoch': '${ms + 60000}', //
+                  'episodePoster': 'epgdata/w.jpg', 'assets': {'3:4': {'program': 'epgdata/t.jpg'}},
+                },
+                {'showname': 'Bad', 'startEpoch': 5},
+              ]
             : [{'showname': 'Next', 'startEpoch': ms + 60000, 'endEpoch': ms + 120000}],
       }),
       200,
     );
     final guide = await client(fake, MemoryVault()).guide(const [Channel(id: 'jio:5', source: Source.jio, name: '', url: '')]);
-    expect([for (final p in guide['jio:5']!) p.title], ['Late', 'Next']);
+    final [late, next] = guide['jio:5']!;
+    expect((late.title, next.title), ('Late', 'Next'));
+    expect(late.photo, endsWith('/dare_images/shows/epgdata/w.jpg'));
+    expect(late.poster, endsWith('/dare_images/shows/epgdata/t.jpg'));
+    expect((next.photo, next.poster), ('', ''));
   });
 
   group('stream', () {

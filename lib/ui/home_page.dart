@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
@@ -31,7 +32,6 @@ class _HomePageState extends State<HomePage> {
 
   /// Sections move in once, not again when they are scrolled back into view.
   final _shown = <String>{};
-  String? _glowing;
 
   @override
   void initState() {
@@ -64,34 +64,31 @@ class _HomePageState extends State<HomePage> {
     return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
   }
 
-  static String _timeLeft(int endMs, int nowMs) {
-    final mins = ((endMs - nowMs) / 60000).ceil();
-    if (mins <= 0) return 'Ending now';
-    if (mins >= 60) {
-      final h = mins ~/ 60;
-      final m = mins % 60;
-      return m == 0 ? '$h h left' : '$h h $m min left';
-    }
-    return '$mins min left';
-  }
-
   /// The shape of the page while the first channels load.
   Widget _loadingBones(AppState state, double gutter) => ListView(
     physics: const NeverScrollableScrollPhysics(),
-    padding: EdgeInsets.only(top: state.isTv ? 24 : 16),
+    padding: EdgeInsets.only(top: _above(state) + 10),
     children: [
       if (!state.isTv) _brand(gutter),
+      SizedBox(height: state.isTv ? 120 : 250),
       Shimmer(
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: gutter),
-          child: Bone(height: state.isTv ? 250 : 330, radius: 28),
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Bone(width: 260, height: 30, radius: 4),
+              SizedBox(height: 14),
+              Bone(width: 180, height: 14, radius: 4),
+            ],
+          ),
         ),
       ),
       Padding(
         padding: EdgeInsets.fromLTRB(gutter, 26, gutter, 6),
         child: const Text('Loading channels...', style: TextStyle(color: Tok.muted, fontSize: 16)),
       ),
-      RowBones(width: _cardWidth(state), gutter: gutter),
+      RowBones(width: _cardWidth(state, CardShape.poster), gutter: gutter),
     ],
   );
 
@@ -136,230 +133,239 @@ class _HomePageState extends State<HomePage> {
     ),
   );
 
-  static double _cardWidth(AppState state) => state.isTv ? 232 : 172;
+  static double _cardWidth(AppState state, CardShape shape) => switch (shape) {
+    CardShape.poster => state.isTv ? 132 : 124,
+    CardShape.square => 132,
+    CardShape.wide => state.isTv ? 250 : 236,
+  };
 
+  /// The show that was watched last, in a picture that runs off the screen and fades into the page.
+  /// A channel without one shows its logo, no larger than logos can bear.
   Widget _featured(AppState state, Channel channel, int nowMs) {
     final isTv = state.isTv;
+    final gutter = Tok.gutter(isTv);
+    final screen = MediaQuery.sizeOf(context);
+    final wide = isTv || screen.width >= 560;
     final nowP = channel.nowAt(nowMs);
     final nextP = channel.nextAt(nowMs);
     final favourite = state.isFavourite(channel.id);
-    final soft = Colors.white.withValues(alpha: 0.72);
+    const soft = TextStyle(color: Tok.muted, fontSize: 14, height: 1.45);
     final details = Entrance(
       key: ValueKey(channel.id),
       index: 2,
-      offset: const Offset(24, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (nowP != null) ...[
-            const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                LiveBars(size: 13),
-                SizedBox(width: 7),
-                Text(
-                  'On now',
-                  style: TextStyle(color: Tok.live, fontSize: 13, fontWeight: FontWeight.w700),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-          ],
           Text(
             nowP?.title ?? channel.name,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: Tok.text,
-              fontSize: isTv ? 42 : 32,
+              fontSize: isTv ? 40 : 30,
               fontWeight: FontWeight.w800,
-              letterSpacing: -1,
+              letterSpacing: -0.9,
               height: 1.1,
             ),
           ),
-          const SizedBox(height: 7),
-          Wrap(
-            spacing: 10,
-            children: [
-              if (nowP != null)
-                Text(
-                  channel.name,
-                  style: const TextStyle(color: Tok.text, fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-              Text(channel.source.label, style: TextStyle(color: soft, fontSize: 16)),
-            ],
+          const SizedBox(height: 8),
+          Text(
+            nowP == null
+                ? channel.source.label
+                : '${channel.name}  ·  ${_clock(nowP.startMs)}–${_clock(nowP.endMs)}  ·  ${timeLeft(nowP.endMs, nowMs)}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Tok.text, fontSize: 15, height: 1.4, fontWeight: FontWeight.w500),
           ),
-          const SizedBox(height: 12),
-          if (nowP != null) ...[
-            ProgressLine(nowP.progressAt(nowMs), height: 6),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${_clock(nowP.startMs)} - ${_clock(nowP.endMs)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: soft, fontSize: 13),
-                  ),
-                ),
-                Text(
-                  _timeLeft(nowP.endMs, nowMs),
-                  style: const TextStyle(color: Tok.accent, fontSize: 13, fontWeight: FontWeight.w700),
-                ),
-              ],
-            ),
-          ] else
-            Text(
-              channel.programmes.isNotEmpty
-                  ? 'Nothing on now'
-                  : channel.description.isNotEmpty
-                  ? channel.description
-                  : 'No schedule information',
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: soft, fontSize: 15),
-            ),
-          if (nextP != null) ...[
-            const SizedBox(height: 8),
+          if (nextP != null)
             Text(
               'Next: ${nextP.title} at ${_clock(nextP.startMs)}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: soft, fontSize: 14),
-            ),
-          ],
+              style: soft,
+            )
+          else if (nowP == null && channel.description.isNotEmpty)
+            Text(channel.description, maxLines: 3, overflow: TextOverflow.ellipsis, style: soft),
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              PillButton(
+                label: 'Watch',
+                icon: CupertinoIcons.play_fill,
+                primary: true,
+                focusNode: _watchFocus,
+                onTap: () => openPlayer(context, channel, state.channels),
+              ),
+              PillButton(
+                label: favourite ? 'Favourite' : 'Add to favourites',
+                leading: (color) => Heart(filled: favourite, color: favourite ? Tok.live : color),
+                onTap: () => toggleFavouriteWithNotice(context, channel),
+              ),
+            ],
+          ),
         ],
       ),
     );
-    final buttons = Wrap(
-      spacing: 12,
-      runSpacing: 12,
+
+    final pictured = nowP != null && (nowP.photo.isNotEmpty || nowP.poster.isNotEmpty);
+    if (!pictured) {
+      final logo = SizedBox.square(
+        dimension: wide ? 200 : 112,
+        child: ClipRRect(borderRadius: BorderRadius.circular(Tok.pictureRadius), child: LogoPlate(channel)),
+      );
+      return Padding(
+        padding: EdgeInsets.fromLTRB(gutter, _above(state) + (wide ? 36 : 10), gutter, 0),
+        child: wide
+            ? Row(children: [Expanded(child: details), const SizedBox(width: 40), logo])
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [_brand(0), const SizedBox(height: 8), logo, const SizedBox(height: 18), details],
+              ),
+      );
+    }
+
+    final double height = wide
+        ? (screen.height * 0.74).clamp(300.0, 480.0).toDouble()
+        : (screen.width * 1.12).clamp(280.0, math.max(280.0, screen.height * 0.54)).toDouble();
+    final picture = SizedBox(
+      width: wide ? math.min(screen.width * 0.72, height * 16 / 9).floorToDouble() : screen.width,
+      height: height,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Entrance(
+            key: ValueKey('picture ${channel.id}'),
+            offset: Offset.zero,
+            child: ShowPicture(channel, upright: !wide, sharp: true, align: const Alignment(0, -0.9)),
+          ),
+          // Dark above for the menu, and black where the page goes on.
+          _Fade(Alignment.topCenter, Alignment.bottomCenter, [wide ? 0.55 : 0, 0, 0, 1], const [0, 0.28, 0.45, 1]),
+          if (wide) const _Fade(Alignment.centerLeft, Alignment.centerRight, [1, 1, 0.35, 0], [0, 0.01, 0.4, 0.75]),
+        ],
+      ),
+    );
+
+    if (wide) {
+      return Stack(
+        children: [
+          Positioned(right: 0, top: 0, child: picture),
+          Container(
+            constraints: BoxConstraints(minHeight: height - 24),
+            padding: EdgeInsets.fromLTRB(gutter, _above(state) + 10, gutter, 0),
+            alignment: Alignment.bottomLeft,
+            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 460), child: details),
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        PillButton(
-          label: 'Watch',
-          icon: CupertinoIcons.play_fill,
-          primary: true,
-          focusNode: _watchFocus,
-          onTap: () => openPlayer(context, channel, state.channels),
-        ),
-        PillButton(
-          label: favourite ? 'Favourite' : 'Add to favourites',
-          leading: (color) => Heart(filled: favourite, color: favourite ? Tok.live : color),
-          onTap: () => toggleFavouriteWithNotice(context, channel),
+        SizedBox(height: _above(state) + 10),
+        _brand(gutter),
+        Stack(
+          children: [
+            picture,
+            Padding(
+              padding: EdgeInsets.fromLTRB(gutter, height - 76, gutter, 0),
+              child: details,
+            ),
+          ],
         ),
       ],
     );
-
-    Widget logoBox(double width, double height) => Entrance(
-      key: ValueKey('logo ${channel.id}'),
-      index: 1,
-      scaleFrom: 0.86,
-      child: SizedBox(width: width, height: height, child: LogoTile(channel, padding: 26, radius: 30)),
-    );
-
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: Tok.gutter(isTv)),
-      // No card: the show stands on the page's own light.
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final text = [details, const SizedBox(height: 20), buttons];
-          if (box.maxWidth >= 560) {
-            final width = isTv ? 300.0 : 230.0;
-            return Row(
-              children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: text),
-                ),
-                const SizedBox(width: 28),
-                logoBox(width, width * 9 / 16),
-              ],
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(child: logoBox(232, 130)),
-              const SizedBox(height: 22),
-              ...text,
-            ],
-          );
-        },
-      ),
-    );
   }
+
+  /// What covers the top of the page: the television's menu, or the phone's clock.
+  double _above(AppState state) => state.isTv ? tvMenuHeight : MediaQuery.paddingOf(context).top;
 
   Widget _row(
     AppState state,
     List<Channel> items,
     double gutter, {
+    required CardShape shape,
     Source? seeAllFor,
     List<Channel>? playerList,
     required bool animate,
   }) {
-    final width = _cardWidth(state);
-    final height = ChannelCard.heightFor(context, width) + 18;
+    final width = _cardWidth(state, shape);
     final list = playerList ?? items;
-    final count = items.length + (seeAllFor != null ? 1 : 0);
+    // A remote can't easily reach a link in the heading, so there it is the last card.
+    final more = state.isTv ? seeAllFor : null;
     return SizedBox(
-      height: height,
-      child: ListView.builder(
+      height: ChannelCard.heightFor(context, width, shape) + 18,
+      child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        scrollCacheExtent: const ScrollCacheExtent.pixels(1200),
+        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
         padding: EdgeInsets.symmetric(horizontal: gutter, vertical: 9),
-        itemCount: count,
-        itemBuilder: (context, i) {
-          if (i < items.length) {
-            return Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: SizedBox(
-                width: width,
-                child: Entrance(
+        itemCount: items.length + (more != null ? 1 : 0),
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (context, i) => SizedBox(
+          width: width,
+          child: i == items.length
+              ? _seeAllCard(more!, shape)
+              : Entrance(
                   index: i,
                   offset: const Offset(36, 0),
                   enabled: animate,
-                  child: ChannelCard(channel: items[i], list: list),
+                  child: ChannelCard(channel: items[i], list: list, shape: shape),
                 ),
-              ),
-            );
-          }
-          final source = seeAllFor!;
+        ),
+      ),
+    );
+  }
+
+  Widget _seeAllCard(Source source, CardShape shape) => Pressable(
+    label: 'See all ${source.label}',
+    glow: false,
+    frame: false,
+    onTap: () => widget.onSeeAll(source),
+    builder: (context, focused) => Align(
+      alignment: Alignment.topCenter,
+      child: AspectRatio(
+        aspectRatio: shape.ratio,
+        child: AnimatedContainer(
+          duration: Motion.quick,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: focused ? Colors.white : Tok.surface,
+            borderRadius: BorderRadius.circular(Tok.pictureRadius),
+          ),
+          child: Text(
+            'See all',
+            style: TextStyle(color: focused ? Tok.onFill : Tok.text, fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// Pages of a programme guide, three channels each, to swipe through on a phone.
+  Widget _guide(List<Channel> items, List<Channel> list, double gutter) {
+    const lines = 3;
+    final width = math.min(MediaQuery.sizeOf(context).width - gutter * 2 - 26, 380.0);
+    return SizedBox(
+      height: ChannelRow.heightFor(context) * math.min(lines, items.length),
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(horizontal: gutter),
+        itemCount: (items.length / lines).ceil(),
+        separatorBuilder: (_, _) => const SizedBox(width: 16),
+        itemBuilder: (context, page) {
+          final own = items.skip(page * lines).take(lines).toList();
           return SizedBox(
             width: width,
-            child: Pressable(
-              label: 'See all ${source.label}',
-              onTap: () => widget.onSeeAll(source),
-              builder: (context, focused) => AnimatedContainer(
-                duration: Motion.normal,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: focused ? 0.24 : 0.1),
-                  borderRadius: BorderRadius.circular(Tok.radius),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(CupertinoIcons.chevron_right, color: Tok.text, size: 28),
-                    const SizedBox(height: 10),
-                    const Text(
-                      'See all',
-                      style: TextStyle(color: Tok.text, fontSize: 16, fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 4),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Text(
-                        source.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Tok.muted, fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            child: Column(
+              children: [
+                for (final (i, channel) in own.indexed)
+                  SizedBox(
+                    height: ChannelRow.heightFor(context),
+                    child: ChannelRow(channel: channel, list: list, line: i < own.length - 1),
+                  ),
+              ],
             ),
           );
         },
@@ -367,27 +373,36 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _sectionHeader(String title, double gutter, {int? count}) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 4),
-      child: Row(
-        children: [
-          Flexible(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Tok.text, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3),
+  Widget _sectionHeader(String title, double gutter, {Source? seeAll}) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: gutter),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Tok.text, fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4),
+          ),
+        ),
+        if (seeAll != null)
+          Semantics(
+            button: true,
+            label: 'See all ${seeAll.label}',
+            excludeSemantics: true,
+            onTap: () => widget.onSeeAll(seeAll),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => widget.onSeeAll(seeAll),
+              child: const Padding(
+                padding: EdgeInsets.fromLTRB(20, 12, 0, 12),
+                child: Text('See all', style: TextStyle(color: Tok.accent, fontSize: 15)),
+              ),
             ),
           ),
-          if (count != null) ...[
-            const SizedBox(width: 10),
-            Text(count == 1 ? '1 channel' : '$count channels', style: const TextStyle(color: Tok.muted, fontSize: 13)),
-          ],
-        ],
-      ),
-    );
-  }
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -405,13 +420,8 @@ class _HomePageState extends State<HomePage> {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final recent = state.recent;
     final featured = recent.isNotEmpty ? recent.first : channels.first;
-    if (widget.active && _glowing != featured.id) {
-      _glowing = featured.id;
-      WidgetsBinding.instance.addPostFrameCallback((_) => ambient.value = Tok.tint(featured.name));
-    }
-
     var order = 1;
-    Widget section(String id, String title, Widget Function(bool animate) row, {int? count}) {
+    Widget section(String id, String title, Widget Function(bool animate) row, {Source? seeAll}) {
       final fresh = _shown.add(id);
       return Entrance(
         key: ValueKey(id),
@@ -421,7 +431,7 @@ class _HomePageState extends State<HomePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 30),
-            _sectionHeader(title, gutter, count: count),
+            _sectionHeader(title, gutter, seeAll: state.isTv ? null : seeAll),
             const SizedBox(height: 6),
             row(fresh),
           ],
@@ -431,10 +441,9 @@ class _HomePageState extends State<HomePage> {
 
     return ListView(
       scrollCacheExtent: const ScrollCacheExtent.pixels(1200),
-      padding: EdgeInsets.only(top: state.isTv ? 24 : 16, bottom: 36 + MediaQuery.paddingOf(context).bottom),
+      padding: EdgeInsets.only(bottom: 36 + MediaQuery.paddingOf(context).bottom),
       children: [
-        if (!state.isTv) _brand(gutter), // the TV has the logo in its side bar
-        Entrance(key: const ValueKey('featured'), scaleFrom: 0.96, child: _featured(state, featured, nowMs)),
+        _featured(state, featured, nowMs),
         if (state.warnings.isNotEmpty)
           Padding(
             padding: EdgeInsets.fromLTRB(gutter, 14, gutter, 0),
@@ -453,22 +462,39 @@ class _HomePageState extends State<HomePage> {
           section(
             'recent',
             'Continue watching',
-            (animate) => _row(state, recent, gutter, playerList: recent, animate: animate),
+            (animate) => _row(
+              state,
+              // The first one is in the large picture already.
+              recent.length > 1 ? recent.sublist(1) : recent,
+              gutter,
+              shape: CardShape.wide,
+              playerList: recent,
+              animate: animate,
+            ),
           ),
         for (final source in Source.values)
           if (channels.where((c) => c.source == source).toList() case final own when own.isNotEmpty)
             section(
               source.name,
               source.label,
-              (animate) =>
-                  _row(state, own.take(20).toList(), gutter, seeAllFor: source, playerList: own, animate: animate),
-              count: own.length,
+              (animate) => state.isTv || source == Source.jio
+                  ? _row(
+                      state,
+                      own.take(20).toList(),
+                      gutter,
+                      shape: CardShape.of(source),
+                      seeAllFor: source,
+                      playerList: own,
+                      animate: animate,
+                    )
+                  : _guide(own.take(18).toList(), own, gutter),
+              seeAll: source,
             )
           else if (state.isLoading(source) && _expected(state, source)) ...[
             const SizedBox(height: 30),
             _sectionHeader(source.label, gutter),
             const SizedBox(height: 6),
-            RowBones(width: _cardWidth(state), gutter: gutter),
+            RowBones(width: _cardWidth(state, CardShape.of(source)), gutter: gutter, shape: CardShape.of(source)),
           ],
       ],
     );
@@ -480,4 +506,25 @@ class _HomePageState extends State<HomePage> {
     Source.iptvOrg => state.settings.iptvEnabled,
     Source.playlist => state.settings.playlists.isNotEmpty,
   };
+}
+
+/// Black over a picture, in the given strengths from [from] to [to].
+class _Fade extends StatelessWidget {
+  const _Fade(this.from, this.to, this.strengths, this.stops);
+  final Alignment from;
+  final Alignment to;
+  final List<double> strengths;
+  final List<double> stops;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: from,
+        end: to,
+        colors: [for (final s in strengths) Tok.bg.withValues(alpha: s)],
+        stops: stops,
+      ),
+    ),
+  );
 }

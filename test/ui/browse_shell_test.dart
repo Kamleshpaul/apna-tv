@@ -488,7 +488,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('Kappa Kids'), findsWidgets);
-      expect(find.text('Delta News'), findsWidgets);
+      expect(find.byType(ChannelRow), findsWidgets);
 
       // Samsung: region defaults to the home country (IN) when it exists.
       await tester.tap(find.text('Samsung TV Plus (4)'));
@@ -585,7 +585,7 @@ void main() {
       expect(find.text('Zeta Movies'), findsOneWidget);
       // Prefix match ("Newsweek Daily") is the first card.
       final firstCard = tester
-          .widgetList<ChannelCard>(find.byType(ChannelCard))
+          .widgetList<ChannelRow>(find.byType(ChannelRow))
           .first;
       expect(firstCard.channel.name, 'Newsweek Daily');
 
@@ -593,7 +593,7 @@ void main() {
       await tester.tap(field);
       await tester.pump(const Duration(milliseconds: 150));
       await _key(tester, LogicalKeyboardKey.arrowDown);
-      expect(_focusInside(ChannelCard), isTrue);
+      expect(_focusInside(ChannelRow), isTrue);
 
       await tester.enterText(field, 'zzzz');
       await tester.pump(const Duration(milliseconds: 300));
@@ -606,8 +606,7 @@ void main() {
     'home: featured, continue watching, source rows, See all opens Browse on that source',
     (tester) async {
       await _pumpShell(tester, isTv: false);
-      expect(find.text('Alpha News'), findsWidgets);
-      expect(find.text('On now'), findsOneWidget);
+      expect(find.textContaining('Alpha News'), findsWidgets);
       expect(find.text('Morning Bulletin'), findsWidgets);
       expect(find.textContaining('min left'), findsWidgets);
       expect(find.textContaining('Next: Midday Report'), findsOneWidget);
@@ -615,7 +614,7 @@ void main() {
         find.text('Continue watching', skipOffstage: false),
         findsOneWidget,
       );
-      expect(find.text('Samsung TV Plus'), findsWidgets);
+      expect(find.text('Samsung TV Plus', skipOffstage: false), findsWidgets);
       expect(find.text('Free IPTV', skipOffstage: false), findsWidgets);
       expect(find.text('Add to favourites'), findsOneWidget);
 
