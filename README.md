@@ -4,13 +4,30 @@ Live Indian TV for Android TV, Android phones, Mac and Windows, built with Flutt
 this page and not from a store.
 
 - Channels from JioTV (with your own Jio number), Samsung TV Plus, iptv-org and your own M3U playlists
-- Works with a TV remote or by touch: home rows, browse, search, favourites, channel numbers (hold a channel to give it your own)
-- Quality, audio track, subtitle and screen-fill choices in the player
-- TV guide with reminders, a channel list beside the video, last channel (0 on the remote) and a sleep timer
-- Hide channels by hand; channels that never play are hidden by themselves
-- Kids mode with a PIN
-- Backup to a file on phones, or straight to another device on the same Wi-Fi
+- Works with a TV remote, by touch or with a mouse: home rows, browse, search and favourites
+- TV guide: what is on now and later, on every channel that has a schedule. Choose a later show to be reminded of it
+- In the player: a channel list beside the video, last channel, quality, audio track, subtitles, screen fill and a sleep
+  timer
+- Channel numbers: type one anywhere to open it, or give a channel a number of your own
+- Hide channels by hand. Channels that never play are hidden by themselves, and **Settings → Check all channels now**
+  finds them at once
+- Kids mode with a PIN: only channels for children, and Settings is locked
+- Backup of favourites, numbers, playlists and settings: to a file on phones, or straight to another device on the same
+  Wi-Fi
+- Offers new versions by itself on Android
+- Light drawing on televisions, which have slow processors
 - The Jio sign-in is kept encrypted on the device and only sent to Jio
+
+### Keys on the remote
+
+| Key | In the player | On the other pages |
+| --- | --- | --- |
+| Left, Right | previous and next channel | move |
+| Down | opens the buttons | move |
+| OK, held | | menu of the channel: favourite, number, hide |
+| 0–9 | go to that channel | open that channel |
+| 0 alone | last channel | |
+| Guide (some TVs keep this key for themselves) | channel list | TV guide |
 
 JioTV support uses JioTV's private service, not an official one, so it can stop working at any time.
 
@@ -22,6 +39,8 @@ JioTV support uses JioTV's private service, not an official one, so it can stop 
 | --- | --- |
 | ![Home](docs/screenshots/tv-home.jpg) | ![Rows of channels](docs/screenshots/tv-rows.jpg) |
 | ![Browse](docs/screenshots/tv-browse.jpg) | ![Player](docs/screenshots/tv-player.jpg) |
+| ![TV guide](docs/screenshots/tv-guide.jpg) | ![Channel list beside the video](docs/screenshots/tv-channels.jpg) |
+| ![Kids mode](docs/screenshots/tv-kids.jpg) | ![Menu of a channel](docs/screenshots/tv-hold.jpg) |
 
 ### Phone
 
@@ -29,14 +48,15 @@ JioTV support uses JioTV's private service, not an official one, so it can stop 
 | --- | --- | --- | --- |
 | ![Home](docs/screenshots/phone-home.jpg) | ![Browse](docs/screenshots/phone-browse.jpg) | ![Channel list](docs/screenshots/phone-list.jpg) | ![Settings](docs/screenshots/phone-settings.jpg) |
 
-## Get the APK
+## Install it on Android
 
 Download from [Releases](../../releases):
 
 - `ApnaTV-tv-….apk` for Android TV and boxes (32-bit and 64-bit)
 - `ApnaTV-mobile-….apk` for phones (64-bit, smaller)
 
-It is the same app in both; it switches to the remote layout on a TV by itself.
+It is the same app in both; it switches to the remote layout on a TV by itself. Open the APK on the device and
+allow installing from that source when Android asks. Later versions are offered in the app.
 
 ## Run it on a Mac
 
@@ -75,6 +95,8 @@ New versions are not offered by themselves on Mac and Windows: download the new 
 ```
 flutter test
 flutter build apk --release --target-platform android-arm,android-arm64
+flutter build macos --release
+flutter build windows --release      # on Windows
 ```
 
 The app is Dart and Flutter, except for a few Android files: the video, updates and backup files.

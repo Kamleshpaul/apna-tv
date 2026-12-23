@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:path/path.dart' as p;
 
 /// Downloads with a disk cache. Run the parsing of large files in an isolate.
@@ -24,7 +25,8 @@ class Net {
     if (!force && exists && DateTime.now().difference(await file.lastModified()) < maxAge) return file.path;
     Object error = StateError('No address for $name');
     for (final url in urls) {
-      final client = http.Client();
+      // A server out of reach must not keep the next address, or the older copy, waiting for long.
+      final client = IOClient(HttpClient()..connectionTimeout = const Duration(seconds: 7));
       final tmp = File('${file.path}.tmp');
       try {
         final res = await client.send(http.Request('GET', Uri.parse(url))).timeout(const Duration(seconds: 25));
