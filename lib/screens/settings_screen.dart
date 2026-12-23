@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../providers/app_state.dart';
 import '../services/jio/jio_client.dart';
 import '../theme/theme.dart';
+import '../widgets/dialog_buttons.dart';
 import '../widgets/form_field.dart';
 import '../widgets/glass.dart';
 import '../widgets/jio_sign_in_dialog.dart';
@@ -48,10 +49,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context,
       (context) => AlertDialog(
         title: Text(title),
-        content: Text(message),
+        content: SizedBox(width: dialogWidth(context), child: Text(message)),
         actions: [
-          PillButton(label: 'Cancel', onTap: () => Navigator.of(context).pop(false)),
-          PillButton(label: confirmLabel, primary: true, onTap: () => Navigator.of(context).pop(true)),
+          DialogButtons([
+            PillButton(label: 'Cancel', onTap: () => Navigator.of(context).pop(false)),
+            PillButton(label: confirmLabel, primary: true, onTap: () => Navigator.of(context).pop(true)),
+          ]),
         ],
       ),
     );
@@ -471,11 +474,10 @@ class _AddPlaylistDialogState extends State<_AddPlaylistDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final dialogWidth = (MediaQuery.sizeOf(context).width - 80).clamp(240.0, 420.0);
     return AlertDialog(
       title: const Text('Add playlist'),
       content: SizedBox(
-        width: dialogWidth,
+        width: dialogWidth(context),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -506,8 +508,10 @@ class _AddPlaylistDialogState extends State<_AddPlaylistDialog> {
         ),
       ),
       actions: [
-        PillButton(label: 'Cancel', onTap: () => Navigator.of(context).pop(false)),
-        PillButton(label: 'Add playlist', primary: true, onTap: _submit),
+        DialogButtons([
+          PillButton(label: 'Cancel', onTap: () => Navigator.of(context).pop(false)),
+          PillButton(label: 'Add playlist', primary: true, onTap: _submit),
+        ]),
       ],
     );
   }

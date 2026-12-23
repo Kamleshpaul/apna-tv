@@ -51,6 +51,7 @@ ThemeData appTheme() {
     scaffoldBackgroundColor: Tok.bg,
     splashFactory: NoSplash.splashFactory,
     dialogTheme: DialogThemeData(
+      actionsPadding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
       backgroundColor: const Color(0xF0222228),
       surfaceTintColor: Colors.transparent,
       shape: Tok.shape(Tok.panelRadius, side: BorderSide(color: Colors.white.withValues(alpha: 0.22))),

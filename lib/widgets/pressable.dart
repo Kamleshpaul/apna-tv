@@ -189,6 +189,20 @@ class PillButton extends StatelessWidget {
   final FocusNode? focusNode;
   final bool autofocus;
 
+  static const _text = TextStyle(fontSize: 15, fontWeight: FontWeight.w600, letterSpacing: -0.2);
+
+  /// The width [label] needs, at the user's text size.
+  double widthOf(BuildContext context) {
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: DefaultTextStyle.of(context).style.merge(_text)),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width + 34 + (icon != null || leading != null ? 28 : 0);
+    painter.dispose();
+    return width;
+  }
+
   @override
   Widget build(BuildContext context) {
     final filled = primary || selected == true;
@@ -214,6 +228,7 @@ class PillButton extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: open ? 16 : 14, vertical: 10),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center, // when it is stretched
                 children: [
                   if (leading != null)
                     leading!(fg)
@@ -230,7 +245,7 @@ class PillButton extends StatelessWidget {
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w600, letterSpacing: -0.2),
+                        style: _text.copyWith(color: fg),
                       ),
                     ),
                   ],

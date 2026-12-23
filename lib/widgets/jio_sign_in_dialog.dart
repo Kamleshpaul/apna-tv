@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../providers/app_state.dart';
 import '../services/jio/jio_client.dart';
 import '../theme/theme.dart';
+import 'dialog_buttons.dart';
 import 'form_field.dart';
 import 'motion.dart';
 import 'pressable.dart';
@@ -153,7 +154,7 @@ class _JioSignInDialogState extends State<_JioSignInDialog> {
       scrollable: true,
       title: Text(title),
       content: SizedBox(
-        width: (MediaQuery.sizeOf(context).width - 80).clamp(240.0, 420.0),
+        width: dialogWidth(context),
         child: AnimatedSize(
           duration: Motion.normal,
           curve: Motion.curve,
@@ -169,7 +170,11 @@ class _JioSignInDialogState extends State<_JioSignInDialog> {
                 Text(message, style: const TextStyle(color: Tok.muted, fontSize: 15, height: 1.4)),
                 if (_step != _Step.deviceLimit) const SizedBox(height: 16),
                 if (_step == _Step.phone) _field(_phone, _phoneFocus, 'Jio mobile number', 10, _sendCode),
-                if (_step == _Step.code) _field(_code, _codeFocus, '6-digit code', 6, _verify),
+                if (_step == _Step.code) ...[
+                  _field(_code, _codeFocus, '6-digit code', 6, _verify),
+                  const SizedBox(height: 12),
+                  PillButton(label: 'Change number', onTap: () => _busy ? null : _goTo(_Step.phone)),
+                ],
                 if (_error != null) ...[
                   const SizedBox(height: 12),
                   Entrance(
@@ -184,14 +189,15 @@ class _JioSignInDialogState extends State<_JioSignInDialog> {
         ),
       ),
       actions: [
-        if (_step == _Step.code) PillButton(label: 'Change number', onTap: () => _busy ? null : _goTo(_Step.phone)),
-        PillButton(label: 'Cancel', onTap: () => Navigator.of(context).pop()),
-        PillButton(
-          label: _busy ? 'Please wait...' : action,
-          primary: true,
-          focusNode: _signOutOthersFocus,
-          onTap: onTap,
-        ),
+        DialogButtons([
+          PillButton(label: 'Cancel', onTap: () => Navigator.of(context).pop()),
+          PillButton(
+            label: _busy ? 'Please wait...' : action,
+            primary: true,
+            focusNode: _signOutOthersFocus,
+            onTap: onTap,
+          ),
+        ]),
       ],
     );
   }

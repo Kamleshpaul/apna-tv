@@ -6,6 +6,7 @@ import '../providers/app_state.dart';
 import '../theme/theme.dart';
 import '../widgets/channel_grid.dart';
 import '../widgets/glass.dart';
+import '../widgets/dialog_buttons.dart';
 import '../widgets/motion.dart';
 import '../widgets/page_scroll.dart';
 import '../widgets/pressable.dart';
@@ -645,17 +646,18 @@ class _RegionPicker extends StatelessWidget {
         ),
       );
     }
-    final dialogWidth = (MediaQuery.sizeOf(context).width - 80).clamp(240.0, 420.0);
     return AlertDialog(
       title: Text(title),
       content: SizedBox(
-        width: dialogWidth,
+        width: dialogWidth(context),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.6),
           child: list,
         ),
       ),
-      actions: [PillButton(label: 'Cancel', onTap: () => Navigator.of(context).pop())],
+      actions: [
+        DialogButtons([PillButton(label: 'Cancel', onTap: () => Navigator.of(context).pop())]),
+      ],
     );
   }
 }

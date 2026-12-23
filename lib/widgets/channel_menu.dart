@@ -5,13 +5,12 @@ import 'package:flutter/services.dart';
 import '../models/models.dart';
 import '../providers/app_state.dart';
 import '../theme/theme.dart';
+import 'dialog_buttons.dart';
 import 'form_field.dart';
 import 'motion.dart';
 import 'pressable.dart';
 
 enum _Choice { favourite, number }
-
-double _dialogWidth(BuildContext context) => (MediaQuery.sizeOf(context).width - 80).clamp(240.0, 420.0);
 
 void _say(BuildContext context, String text) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
@@ -27,7 +26,7 @@ Future<void> showChannelMenu(BuildContext context, Channel channel) async {
       scrollable: true,
       title: Text(channel.name, maxLines: 2, overflow: TextOverflow.ellipsis),
       content: SizedBox(
-        width: _dialogWidth(context),
+        width: dialogWidth(context),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -123,7 +122,7 @@ class _NumberDialogState extends State<_NumberDialog> {
       scrollable: true,
       title: const Text('Channel number'),
       content: SizedBox(
-        width: _dialogWidth(context),
+        width: dialogWidth(context),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -163,8 +162,10 @@ class _NumberDialogState extends State<_NumberDialog> {
         ),
       ),
       actions: [
-        PillButton(label: 'Cancel', onTap: () => Navigator.of(context).pop()),
-        PillButton(label: 'Save', primary: true, onTap: _save),
+        DialogButtons([
+          PillButton(label: 'Cancel', onTap: () => Navigator.of(context).pop()),
+          PillButton(label: 'Save', primary: true, onTap: _save),
+        ]),
       ],
     );
   }

@@ -992,9 +992,33 @@ void main() {
     expect(find.textContaining('1234'), findsWidgets, reason: 'the card shows it');
 
     await openDialog();
+    await tester.ensureVisible(find.text('Use original'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Use original'));
     await tester.pumpAndSettle();
     expect(state.settings.numbers, isEmpty);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (scale, oneLine) in [(1.0, true), (2.0, false)]) {
+    testWidgets('dialog buttons are equally wide and apart, text scale $scale', (tester) async {
+      await _pumpShell(tester, isTv: false, size: const Size(392, 850), textScale: scale);
+      await tester.tap(find.descendant(of: find.byType(PhoneNav), matching: find.text('Favourites')));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.textContaining('Delta News').hitTestable().first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('channel number'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final cancel = tester.getRect(find.widgetWithText(PillButton, 'Cancel'));
+      final save = tester.getRect(find.widgetWithText(PillButton, 'Save'));
+      expect(save.width, closeTo(cancel.width, 0.5));
+      if (oneLine) {
+        expect(save.top, cancel.top);
+        expect(save.left - cancel.right, closeTo(10, 0.5));
+      } else {
+        expect(cancel.top - save.bottom, closeTo(10, 0.5));
+      }
+    });
+  }
 }
