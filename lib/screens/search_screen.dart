@@ -9,6 +9,7 @@ import '../theme/theme.dart';
 import '../widgets/channel_grid.dart';
 import '../widgets/form_field.dart';
 import '../widgets/motion.dart';
+import '../widgets/page_scroll.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -88,49 +89,38 @@ class _SearchScreenState extends State<SearchScreen> {
     final state = AppScope.of(context);
     final gutter = Tok.gutter(state.isTv);
     final query = _applied.trim();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(gutter, state.isTv ? 20 : 16, gutter, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const PageTitle('Search'),
-              const SizedBox(height: 14),
-              TextField(
-                controller: _controller,
-                focusNode: _fieldFocus,
-                onChanged: _onChanged,
-                textInputAction: TextInputAction.search,
-                style: const TextStyle(color: Tok.text, fontSize: 16),
-                cursorColor: Tok.accent,
-                decoration: fieldDecoration(
-                  null,
-                  hint: 'Channel, programme or number',
-                ).copyWith(prefixIcon: const Icon(CupertinoIcons.search, color: Tok.muted)),
-              ),
-            ],
-          ),
-        ),
-        if (!_enough(query))
-          const Expanded(
-            child: Notice(
-              icon: CupertinoIcons.search,
-              text: 'Type at least 2 letters, or a channel number.',
+    return PageScroll(
+      header: Padding(
+        padding: EdgeInsets.fromLTRB(gutter, state.isTv ? 20 : 16, gutter, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const PageTitle('Search'),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _controller,
+              focusNode: _fieldFocus,
+              onChanged: _onChanged,
+              textInputAction: TextInputAction.search,
+              style: const TextStyle(color: Tok.text, fontSize: 16),
+              cursorColor: Tok.accent,
+              decoration: fieldDecoration(
+                null,
+                hint: 'Channel, programme or number',
+              ).copyWith(prefixIcon: const Icon(CupertinoIcons.search, color: Tok.muted)),
             ),
-          )
-        else if (_results.isEmpty)
-          Expanded(
-            child: Notice(
+          ],
+        ),
+      ),
+      body: !_enough(query)
+          ? const Notice(icon: CupertinoIcons.search, text: 'Type at least 2 letters, or a channel number.')
+          : _results.isEmpty
+          ? Notice(
               key: const ValueKey('nothing'),
               icon: CupertinoIcons.doc_text_search,
               text: 'No matches for "$query".',
-            ),
-          )
-        else
-          Expanded(
-            child: Column(
+            )
+          : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
@@ -148,8 +138,6 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
               ],
             ),
-          ),
-      ],
     );
   }
 }

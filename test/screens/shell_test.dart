@@ -12,6 +12,7 @@ import 'package:my_tv/services/net.dart';
 import 'package:my_tv/services/store.dart';
 import 'package:my_tv/theme/theme.dart';
 import 'package:my_tv/widgets/channel_card.dart';
+import 'package:my_tv/widgets/motion.dart';
 import 'package:my_tv/widgets/pressable.dart';
 
 class _FakeNet extends Net {
@@ -915,4 +916,50 @@ void main() {
     }
     await tapRail('Home');
   });
+
+  for (final scale in [1.0, 1.5]) {
+    testWidgets('a phone on its side has room for channels, text scale $scale', (tester) async {
+      await _pumpShell(tester, isTv: false, size: const Size(850, 392), textScale: scale);
+      expect(tester.takeException(), isNull);
+
+      Future<void> open(String label) async {
+        await tester.tap(find.descendant(of: find.byType(PhoneNav), matching: find.text(label)));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(tester.takeException(), isNull, reason: label);
+      }
+
+      await open('Browse');
+      final nav = tester.getRect(find.byType(PhoneNav));
+      final label = tester.getRect(find.descendant(of: find.byType(PhoneNav), matching: find.text('Browse')));
+      final icon = tester.getRect(find.descendant(of: find.byType(PhoneNav), matching: find.byType(Icon)).at(1));
+      expect(label.center.dy, closeTo(icon.center.dy, 2));
+      expect(nav.contains(label.bottomRight), isTrue);
+
+      final title = find.byType(PageTitle);
+      expect(title.hitTestable(), findsOneWidget);
+      await tester.dragFrom(const Offset(420, 280), const Offset(0, -260));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(title.hitTestable(), findsNothing);
+      expect(find.byType(ChannelRow).hitTestable(), findsWidgets);
+
+      await open('Search');
+      final hint = find.textContaining('Type at least');
+      // With large text it may start behind the menu, and scrolls into view.
+      if (scale > 1) {
+        await tester.dragFrom(const Offset(420, 250), const Offset(0, -150));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      expect(tester.getRect(hint).bottom, lessThanOrEqualTo(nav.top));
+      if (scale > 1) {
+        await tester.dragFrom(const Offset(420, 200), const Offset(0, 200));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      await tester.enterText(find.byType(TextField), 'news');
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(tester.takeException(), isNull, reason: 'search results');
+      await open('Favourites');
+      await open('Settings');
+      await open('Home');
+    });
+  }
 }

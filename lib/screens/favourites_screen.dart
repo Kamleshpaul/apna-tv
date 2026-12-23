@@ -5,6 +5,7 @@ import '../providers/app_state.dart';
 import '../theme/theme.dart';
 import '../widgets/channel_grid.dart';
 import '../widgets/motion.dart';
+import '../widgets/page_scroll.dart';
 
 class FavouritesScreen extends StatefulWidget {
   const FavouritesScreen({super.key});
@@ -55,33 +56,28 @@ class _FavouritesScreenState extends State<FavouritesScreen> {
     final state = AppScope.of(context);
     final gutter = Tok.gutter(state.isTv);
     final favourites = state.favourites;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(gutter, state.isTv ? 20 : 16, gutter, 0),
-          child: const PageTitle('Favourites'),
-        ),
-        Expanded(
-          child: FocusScope(
-            node: _gridScope,
-            autofocus: false,
-            skipTraversal: true,
-            onFocusChange: _onScopeFocusChange,
-            child: favourites.isEmpty
-                ? Notice(
-                    icon: CupertinoIcons.heart,
-                    text: state.isTv
-                        ? 'Hold OK on a channel to add it to favourites.'
-                        : 'Long-press a channel to add it to favourites.',
-                  )
-                : ChannelGrid(
-                    channels: favourites,
-                    padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 24 + MediaQuery.paddingOf(context).bottom),
-                  ),
-          ),
-        ),
-      ],
+    return PageScroll(
+      header: Padding(
+        padding: EdgeInsets.fromLTRB(gutter, state.isTv ? 20 : 16, gutter, 0),
+        child: const PageTitle('Favourites'),
+      ),
+      body: FocusScope(
+        node: _gridScope,
+        autofocus: false,
+        skipTraversal: true,
+        onFocusChange: _onScopeFocusChange,
+        child: favourites.isEmpty
+            ? Notice(
+                icon: CupertinoIcons.heart,
+                text: state.isTv
+                    ? 'Hold OK on a channel to add it to favourites.'
+                    : 'Long-press a channel to add it to favourites.',
+              )
+            : ChannelGrid(
+                channels: favourites,
+                padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 24 + MediaQuery.paddingOf(context).bottom),
+              ),
+      ),
     );
   }
 }

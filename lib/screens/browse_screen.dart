@@ -7,6 +7,7 @@ import '../theme/theme.dart';
 import '../widgets/channel_grid.dart';
 import '../widgets/glass.dart';
 import '../widgets/motion.dart';
+import '../widgets/page_scroll.dart';
 import '../widgets/pressable.dart';
 
 class _Option {
@@ -492,24 +493,24 @@ class _BrowseScreenState extends State<BrowseScreen> {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 0), child: title),
-        const SizedBox(height: 10),
-        _sourceRow(state, EdgeInsets.symmetric(horizontal: gutter)),
-        const SizedBox(height: 6),
-        _categoryChips(state, gutter, categories),
-        if (showRegions) Padding(padding: EdgeInsets.fromLTRB(gutter, 2, gutter, 0), child: _regionButton(state)),
-        const SizedBox(height: 8),
-        Expanded(
-          child: _gridArea(
-            state,
-            filtered,
-            EdgeInsets.fromLTRB(gutter, 8, gutter, 24 + MediaQuery.paddingOf(context).bottom),
-          ),
-        ),
-      ],
+    return PageScroll(
+      header: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 0), child: title),
+          const SizedBox(height: 10),
+          _sourceRow(state, EdgeInsets.symmetric(horizontal: gutter)),
+          const SizedBox(height: 6),
+          _categoryChips(state, gutter, categories),
+          if (showRegions) Padding(padding: EdgeInsets.fromLTRB(gutter, 2, gutter, 0), child: _regionButton(state)),
+          const SizedBox(height: 8),
+        ],
+      ),
+      body: _gridArea(
+        state,
+        filtered,
+        EdgeInsets.fromLTRB(gutter, 8, gutter, 24 + MediaQuery.paddingOf(context).bottom),
+      ),
     );
   }
 }

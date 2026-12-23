@@ -9,6 +9,7 @@ import '../widgets/channel_card.dart';
 import '../widgets/glass.dart';
 import '../widgets/logo.dart';
 import '../widgets/motion.dart';
+import '../widgets/page_scroll.dart';
 import '../widgets/pressable.dart';
 import '../widgets/wallpaper.dart';
 import 'browse_screen.dart';
@@ -463,6 +464,7 @@ class PhoneNav extends StatelessWidget {
 
   Widget _item(BuildContext context, int i) {
     final selected = i == selectedIndex;
+    final low = isLow(context);
     return Expanded(
       child: Semantics(
         button: true,
@@ -470,27 +472,32 @@ class PhoneNav extends StatelessWidget {
         child: InkResponse(
           onTap: () => onSelected(i),
           highlightColor: Colors.transparent,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedScale(
-                scale: selected ? 1.12 : 1,
-                duration: Motion.normal,
-                curve: Motion.spring,
-                child: Icon(_icons[i], size: 23, color: selected ? Tok.text : Colors.white.withValues(alpha: 0.75)),
-              ),
-              const SizedBox(height: 4),
-              AnimatedDefaultTextStyle(
-                duration: Motion.quick,
-                style: Theme.of(context).textTheme.labelSmall!.copyWith(
-                  fontSize: 11,
-                  letterSpacing: 0,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? Tok.text : Colors.white.withValues(alpha: 0.75),
+          child: Center(
+            child: Flex(
+              direction: low ? Axis.horizontal : Axis.vertical,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AnimatedScale(
+                  scale: selected ? 1.12 : 1,
+                  duration: Motion.normal,
+                  curve: Motion.spring,
+                  child: Icon(_icons[i], size: 23, color: selected ? Tok.text : Colors.white.withValues(alpha: 0.75)),
                 ),
-                child: Text(_labels[i], maxLines: 1, overflow: TextOverflow.ellipsis),
-              ),
-            ],
+                SizedBox(height: 4, width: low ? 7 : 0),
+                Flexible(
+                  child: AnimatedDefaultTextStyle(
+                    duration: Motion.quick,
+                    style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                      fontSize: 11,
+                      letterSpacing: 0,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      color: selected ? Tok.text : Colors.white.withValues(alpha: 0.75),
+                    ),
+                    child: Text(_labels[i], maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -506,13 +513,13 @@ class PhoneNav extends StatelessWidget {
       child: Center(
         heightFactor: 1,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
+          constraints: BoxConstraints(maxWidth: isLow(context) ? 620 : 520),
           child: Glass(
             blur: true,
             radius: Tok.capsule,
             shade: 0.25,
             child: SizedBox(
-              height: 66,
+              height: isLow(context) ? 50 : 66,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Material(
@@ -526,7 +533,7 @@ class PhoneNav extends StatelessWidget {
                         child: FractionallySizedBox(
                           widthFactor: 0.2,
                           child: Container(
-                            height: 54,
+                            height: isLow(context) ? 40 : 54,
                             decoration: ShapeDecoration(
                               color: Colors.white.withValues(alpha: 0.2),
                               shape: const StadiumBorder(),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/theme.dart';
 import 'glass.dart';
+import 'page_scroll.dart';
 
 /// How things move in the app: quick to answer, soft to stop.
 abstract final class Motion {
@@ -431,41 +432,47 @@ class Notice extends StatelessWidget {
   final Widget? action;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Entrance(
-        scaleFrom: 0.94,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Glass(
-                radius: 42,
-                child: SizedBox.square(dimension: 84, child: Icon(icon, size: 36, color: Tok.text)),
-              ),
-              const SizedBox(height: 20),
-              if (title != null) ...[
-                Text(
-                  title!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Tok.text, fontSize: 22, fontWeight: FontWeight.w700),
+  Widget build(BuildContext context) {
+    final low = isLow(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(24, low ? 12 : 24, 24, (low ? 8 : 24) + MediaQuery.paddingOf(context).bottom),
+        child: Entrance(
+          scaleFrom: 0.94,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Glass(
+                  radius: 42,
+                  child: SizedBox.square(
+                    dimension: low ? 52 : 84,
+                    child: Icon(icon, size: low ? 24 : 36, color: Tok.text),
+                  ),
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: low ? 10 : 20),
+                if (title != null) ...[
+                  Text(
+                    title!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Tok.text, fontSize: 22, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Tok.muted, fontSize: 16, height: 1.45),
+                ),
+                if (action != null) ...[const SizedBox(height: 22), action!],
               ],
-              Text(
-                text,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Tok.muted, fontSize: 16, height: 1.45),
-              ),
-              if (action != null) ...[const SizedBox(height: 22), action!],
-            ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// A dialog that pops up from slightly below its size.
