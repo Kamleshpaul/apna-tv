@@ -41,17 +41,24 @@ class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
+  /// Whether [query] says enough to look for: two letters, or a channel number.
+  static bool _enough(String query) => query.length >= 2 || int.tryParse(query) != null;
+
   List<Channel> _search(String raw) {
     final q = raw.trim().toLowerCase();
-    if (q.length < 2) return const [];
+    if (!_enough(q)) return const [];
+    final number = int.tryParse(q);
     final state = AppScope.read(context);
     final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final numbered = <Channel>[];
     final starts = <Channel>[];
     final contains = <Channel>[];
     final programme = <Channel>[];
     for (final c in state.channels) {
       final name = c.name.toLowerCase();
-      if (name.startsWith(q)) {
+      if (number != null && c.number == number) {
+        numbered.add(c);
+      } else if (name.startsWith(q)) {
         starts.add(c);
       } else if (name.contains(q)) {
         contains.add(c);
@@ -62,7 +69,7 @@ class _SearchScreenState extends State<SearchScreen> {
         }
       }
     }
-    return [...starts, ...contains, ...programme].take(200).toList();
+    return [...numbered, ...starts, ...contains, ...programme].take(200).toList();
   }
 
   void _onChanged(String value) {
@@ -100,17 +107,17 @@ class _SearchScreenState extends State<SearchScreen> {
                 cursorColor: Tok.accent,
                 decoration: fieldDecoration(
                   null,
-                  hint: 'Search channels and programmes',
+                  hint: 'Channel, programme or number',
                 ).copyWith(prefixIcon: const Icon(CupertinoIcons.search, color: Tok.muted)),
               ),
             ],
           ),
         ),
-        if (query.length < 2)
+        if (!_enough(query))
           const Expanded(
             child: Notice(
               icon: CupertinoIcons.search,
-              text: 'Type at least 2 letters to search channels and programmes.',
+              text: 'Type at least 2 letters, or a channel number.',
             ),
           )
         else if (_results.isEmpty)

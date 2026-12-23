@@ -594,6 +594,12 @@ void main() {
       await _key(tester, LogicalKeyboardKey.arrowDown);
       expect(_focusInside(ChannelRow), isTrue);
 
+      // A channel number is enough by itself.
+      await tester.enterText(field, '1');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('1 result'), findsOneWidget);
+      expect(tester.widget<ChannelRow>(find.byType(ChannelRow).first).channel.name, 'Alpha News');
+
       await tester.enterText(field, 'zzzz');
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('No matches for "zzzz".'), findsOneWidget);
