@@ -2,16 +2,22 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 
 import '../models/models.dart';
 import '../providers/app_state.dart';
+import '../services/backup_file.dart';
 import '../services/jio/jio_client.dart';
 import '../services/net.dart';
+import '../services/tv_player.dart' show onDesktop;
 import '../services/updater.dart';
 import '../theme/theme.dart';
+import '../widgets/backup_dialogs.dart';
+import '../widgets/code_dialog.dart';
 import '../widgets/dialog_buttons.dart';
 import '../widgets/form_field.dart';
 import '../widgets/glass.dart';
+import '../widgets/hidden_dialog.dart';
 import '../widgets/jio_sign_in_dialog.dart';
 import '../widgets/motion.dart';
 import '../widgets/pressable.dart';
@@ -38,6 +44,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _clearRecentFocus.dispose();
     _clearFavouritesFocus.dispose();
     _clearNumbersFocus.dispose();
+    _kidsFocus.dispose();
     super.dispose();
   }
 
@@ -146,6 +153,71 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _refocus(_clearNumbersFocus);
   }
 
+  void _say(String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _checkChannels(AppState state) async {
+    final dead = await state.checkChannels();
+    if (!mounted) return;
+    _say(switch (dead) {
+      null => 'No channel answered. Is the internet working?',
+      0 => 'Every channel answered.',
+      1 => '1 channel does not play.',
+      _ => '$dead channels do not play.',
+    });
+  }
+
+  final FocusNode _kidsFocus = FocusNode(debugLabel: 'kids-button');
+
+  Future<void> _kidsOn() async {
+    final state = AppScope.read(context);
+    final pin = await askCode(
+      context,
+      title: 'Kids mode',
+      text:
+          'Only channels for children will be shown, and Settings will be locked. '
+          'Choose a PIN to turn it off with, and remember it.',
+      action: 'Turn on',
+      check: (_) async => null,
+    );
+    if (pin != null) state.setKids(true, pin: pin);
+    if (mounted) _refocus(_kidsFocus);
+  }
+
+  Future<void> _kidsOff() async {
+    final state = AppScope.read(context);
+    if (await askPin(context, state.settings.pin)) state.setKids(false, pin: '');
+    if (mounted) _refocus(_kidsFocus);
+  }
+
+  Future<void> _saveBackup(AppState state) async {
+    try {
+      if (await BackupFile.save(state.settings.toBackup()) && mounted) _say('Backup saved.');
+    } on PlatformException catch (e) {
+      if (mounted) _say(e.message ?? 'The backup was not saved.');
+    }
+  }
+
+  Future<void> _openBackup(AppState state) async {
+    try {
+      final backup = await BackupFile.open();
+      if (backup == null || !mounted) return;
+      final ok = await _confirm(
+        'Use this backup?',
+        'Your favourites, numbers and settings here will be replaced.',
+        'Use it',
+      );
+      if (!ok) return;
+      unawaited(state.restore(backup));
+      if (mounted) _say('Backup restored.');
+    } on PlatformException catch (e) {
+      if (mounted) _say(e.message ?? 'The backup could not be read.');
+    } on FormatException {
+      if (mounted) _say('This file is not an Apna TV backup.');
+    }
+  }
+
   static const _note = TextStyle(color: Tok.muted, fontSize: 15, height: 1.4);
 
   /// A sheet of glass with a sign and a name at the top.
@@ -232,6 +304,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final state = AppScope.of(context);
     final settings = state.settings;
     final gutter = Tok.gutter(state.isTv);
+    if (settings.kids) {
+      return ListView(
+        padding: EdgeInsets.fromLTRB(gutter, state.isTv ? 20 : 16, gutter, 24),
+        children: [
+          const PageTitle('Settings'),
+          const SizedBox(height: 18),
+          _section(0, CupertinoIcons.lock_fill, 'Kids mode is on', [
+            const Text('Only channels for children are shown. The other settings are locked.', style: _note),
+            const SizedBox(height: 14),
+            PillButton(
+              label: 'Turn off',
+              icon: CupertinoIcons.lock_open_fill,
+              primary: true,
+              focusNode: _kidsFocus,
+              onTap: () => unawaited(_kidsOff()),
+            ),
+          ]),
+        ],
+      );
+    }
     return ListView(
       scrollCacheExtent: const ScrollCacheExtent.pixels(1600),
       padding: EdgeInsets.fromLTRB(gutter, state.isTv ? 20 : 16, gutter, 24 + MediaQuery.paddingOf(context).bottom),
@@ -343,7 +435,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Text(w, style: const TextStyle(color: Tok.muted, fontSize: 13)),
             ),
         ]),
-        _section(5, CupertinoIcons.clock_fill, 'Your channels', [
+        _section(5, CupertinoIcons.eye_slash_fill, 'Hidden channels', [
+          const Text('Hold a channel to hide it. Here you get it back.', style: _note),
+          const SizedBox(height: 6),
+          _ToggleRow(
+            title: "Hide channels that don't play",
+            subtitle: 'After failing three times. Until then they are at the end of the list',
+            value: settings.hideBroken,
+            onChanged: state.setHideBroken,
+          ),
+          const SizedBox(height: 10),
+          ValueListenableBuilder(
+            valueListenable: state.checking,
+            builder: (context, checking, _) => Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                PillButton(
+                  label: checking == null ? 'Check all channels now' : 'Checking... ${(checking * 100).floor()}%',
+                  icon: CupertinoIcons.checkmark_shield,
+                  onTap: () {
+                    if (checking == null) unawaited(_checkChannels(state));
+                  },
+                ),
+                PillButton(
+                  label: 'Hidden (${state.hiddenChannels.length + state.brokenChannels.length})',
+                  icon: CupertinoIcons.eye,
+                  onTap: () => unawaited(showHiddenChannels(context)),
+                ),
+              ],
+            ),
+          ),
+        ]),
+        _section(6, CupertinoIcons.smiley_fill, 'Kids mode', [
+          const Text('Only channels for children, until you enter your PIN.', style: _note),
+          const SizedBox(height: 14),
+          PillButton(
+            label: 'Turn on kids mode',
+            icon: CupertinoIcons.lock_fill,
+            focusNode: _kidsFocus,
+            onTap: () => unawaited(_kidsOn()),
+          ),
+        ]),
+        _section(7, CupertinoIcons.arrow_2_circlepath, 'Backup', [
+          const Text(
+            'Favourites, channel numbers, hidden channels, playlists and settings. '
+            'The JioTV sign-in is not part of it.',
+            style: _note,
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              PillButton(
+                label: 'Send to another device',
+                icon: CupertinoIcons.arrow_up_circle,
+                onTap: () => unawaited(showSendBackup(context)),
+              ),
+              PillButton(
+                label: 'Get from another device',
+                icon: CupertinoIcons.arrow_down_circle,
+                onTap: () async {
+                  if (await showReceiveBackup(context) && mounted) _say('Backup restored.');
+                },
+              ),
+              // Televisions and computers have no file chooser to do this with.
+              if (!state.isTv && !onDesktop) ...[
+                PillButton(
+                  label: 'Save to a file',
+                  icon: CupertinoIcons.doc,
+                  onTap: () => unawaited(_saveBackup(state)),
+                ),
+                PillButton(
+                  label: 'Open a file',
+                  icon: CupertinoIcons.folder,
+                  onTap: () => unawaited(_openBackup(state)),
+                ),
+              ],
+            ],
+          ),
+        ]),
+        _section(8, CupertinoIcons.clock_fill, 'Your channels', [
           Wrap(
             spacing: 10,
             runSpacing: 10,
@@ -367,7 +540,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ]),
         if (state.updater case final updater?)
-          _section(6, CupertinoIcons.arrow_down_circle_fill, 'App', [
+          _section(9, CupertinoIcons.arrow_down_circle_fill, 'App', [
             FutureBuilder(
               future: updater.version,
               builder: (context, version) => Text('Version ${version.data ?? ''}', style: _note),

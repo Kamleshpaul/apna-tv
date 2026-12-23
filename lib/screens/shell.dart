@@ -6,9 +6,11 @@ import 'package:flutter/services.dart';
 
 import '../models/models.dart';
 import '../providers/app_state.dart';
+import '../services/tv_player.dart' show onDesktop;
 import '../services/updater.dart';
 import '../theme/theme.dart';
 import '../widgets/channel_card.dart';
+import '../widgets/dialog_buttons.dart';
 import '../widgets/glass.dart';
 import '../widgets/logo.dart';
 import '../widgets/motion.dart';
@@ -19,6 +21,7 @@ import '../widgets/update_dialog.dart';
 import '../widgets/wallpaper.dart';
 import 'browse_screen.dart';
 import 'favourites_screen.dart';
+import 'guide_screen.dart';
 import 'home_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
@@ -63,7 +66,15 @@ class _ShellState extends State<Shell> {
     _pageScopes = [for (var i = 0; i < 5; i++) FocusScopeNode(debugLabel: 'page:$i')];
     _state.addListener(_maybeResume);
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeResume());
-    _lifecycle = AppLifecycleListener(onResume: _lookForUpdate);
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        _lookForUpdate();
+        _state.checkReminders();
+      },
+    );
+    _state.due.addListener(_remind);
+    _state.onSleep = _sleep;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _remind());
     if (_state.updater != null)
       _updateTimer = Timer.periodic(const Duration(minutes: 15), (_) => _lookForUpdate(always: true));
     _lookForUpdate();
@@ -71,6 +82,8 @@ class _ShellState extends State<Shell> {
 
   @override
   void dispose() {
+    _state.due.removeListener(_remind);
+    _state.onSleep = null;
     _updateTimer?.cancel();
     _lifecycle.dispose();
     _scrolled.dispose();
@@ -82,6 +95,54 @@ class _ShellState extends State<Shell> {
       n.dispose();
     }
     super.dispose();
+  }
+
+  /// Tells the user that a show starts, whatever is on the screen.
+  Future<void> _remind() async {
+    final reminder = _state.due.value;
+    if (reminder == null || !mounted) return;
+    final channel = _state.byId(reminder.channelId);
+    // Right after the start the channels are still being loaded.
+    if (channel == null && _state.loading) {
+      Timer(const Duration(seconds: 2), _remind);
+      return;
+    }
+    _state.due.value = null;
+    if (channel == null) return;
+    final watch = await showPop<bool>(
+      context,
+      (context) => AlertDialog(
+        title: Text(reminder.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        content: SizedBox(
+          width: dialogWidth(context),
+          child: Text(
+            'Starts now on ${channel.name}.',
+            style: const TextStyle(color: Tok.muted, fontSize: 15, height: 1.4),
+          ),
+        ),
+        actions: [
+          DialogButtons([
+            PillButton(label: 'Cancel', onTap: () => Navigator.of(context).pop(false)),
+            PillButton(
+              label: 'Watch now',
+              primary: true,
+              autofocus: true,
+              onTap: () => Navigator.of(context).pop(true),
+            ),
+          ]),
+        ],
+      ),
+    );
+    if (watch != true || !mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    unawaited(openPlayer(context, channel, _state.channels));
+  }
+
+  /// The sleep timer has run out: the player goes, and with it what kept the screen on.
+  void _sleep() {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    if (!onDesktop) unawaited(SystemNavigator.pop());
   }
 
   void _maybeResume() {
@@ -218,6 +279,10 @@ class _ShellState extends State<Shell> {
   }
 
   KeyEventResult _onContentKey(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.guide) {
+      unawaited(openGuide(context));
+      return KeyEventResult.handled;
+    }
     if (!_isTv) return KeyEventResult.ignored;
     if (event.logicalKey != LogicalKeyboardKey.arrowUp) {
       return KeyEventResult.ignored;

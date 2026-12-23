@@ -10,6 +10,7 @@ import '../services/tv_player.dart';
 import '../theme/theme.dart';
 import '../widgets/channel_card.dart';
 import '../widgets/channel_menu.dart';
+import '../widgets/channel_panel.dart';
 import '../widgets/glass.dart';
 import '../widgets/motion.dart';
 import '../widgets/number_entry.dart';
@@ -38,7 +39,10 @@ class PlayerScreen extends StatefulWidget {
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-enum _ListKind { none, quality, audio }
+enum _ListKind { none, quality, audio, sleep }
+
+/// A line in one of the player's lists.
+typedef _Option = ({String key, String label, bool selected, VoidCallback onTap});
 
 class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver {
   static const _hideAfter = Duration(seconds: 5);
@@ -52,6 +56,9 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     LogicalKeyboardKey.numpadEnter,
     LogicalKeyboardKey.gameButtonA,
   };
+
+  /// The sleep time the user has been warned of.
+  DateTime? _warnedOf;
 
   late TvPlayerController _controller;
   late bool _ownsController;
@@ -99,6 +106,9 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   final _rootFocus = FocusNode(debugLabel: 'player-root');
   final _playPauseFocus = FocusNode(debugLabel: 'player-play-pause');
   final _favouriteFocus = FocusNode(debugLabel: 'player-favourite');
+  final _channelsFocus = FocusNode(debugLabel: 'player-channels');
+  final _lastFocus = FocusNode(debugLabel: 'player-last');
+  final _sleepFocus = FocusNode(debugLabel: 'player-sleep');
   final _qualityFocus = FocusNode(debugLabel: 'player-quality');
   final _fillFocus = FocusNode(debugLabel: 'player-fill');
   final _numberFocus = FocusNode(debugLabel: 'player-number');
@@ -143,7 +153,13 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _controller.addListener(_onPlayerState);
     WidgetsBinding.instance.addObserver(this);
     _clockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
+      final sleepAt = _readState()?.sleepAt.value;
+      if (sleepAt == null || sleepAt == _warnedOf) return;
+      if (sleepAt.difference(DateTime.now()) > const Duration(minutes: 1)) return;
+      _warnedOf = sleepAt;
+      _showNotice('Sleep timer: closing in a minute');
     });
   }
 
@@ -157,6 +173,8 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       _routeMove = move?..addStatusListener(_onRouteMove);
       _still = move?.isCompleted ?? true;
     }
+    // A dialog above the player has closed.
+    if ((ModalRoute.isCurrentOf(context) ?? true) && _started) _restartHideTimer();
     if (!_started) {
       _started = true;
       WidgetsBinding.instance.addPostFrameCallback((_) => _start());
@@ -212,6 +230,9 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       _rootFocus,
       _playPauseFocus,
       _favouriteFocus,
+      _channelsFocus,
+      _lastFocus,
+      _sleepFocus,
       _qualityFocus,
       _fillFocus,
       _numberFocus,
@@ -277,6 +298,28 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
 
   void _previousChannel() => _gotoIndex(_index - 1);
 
+  void _gotoChannel(Channel channel) {
+    var index = _channels.indexWhere((c) => c.id == channel.id);
+    if (index < 0) {
+      final all = _readState()?.channels ?? const <Channel>[];
+      index = all.indexWhere((c) => c.id == channel.id);
+      if (index < 0) return;
+      setState(() => _channels = List<Channel>.of(all));
+    }
+    _gotoIndex(index);
+  }
+
+  /// Back to the channel watched before this one, and with the next press here again.
+  void _lastChannel() {
+    final state = _readState();
+    for (final id in state?.settings.recent ?? const <String>[]) {
+      if (id == _channel.id) continue;
+      final before = _channels.where((c) => c.id == id).firstOrNull ?? state?.byId(id);
+      if (before != null) return _gotoChannel(before);
+    }
+    _showNotice('No earlier channel');
+  }
+
   void _onDigit(String digit) {
     if (_digitBuffer.length >= 4) return;
     setState(() => _digitBuffer += digit);
@@ -291,6 +334,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     setState(() => _digitBuffer = '');
     final number = int.tryParse(text);
     if (number == null) return;
+    if (number == 0) return _lastChannel(); // like a set-top box
     // The numbers may have changed since the list was made.
     final inList = _channels.indexWhere((c) => (_readState()?.byId(c.id) ?? c).number == number);
     if (inList >= 0) {
@@ -327,6 +371,11 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     final next = _controller.value;
     final previousStatus = _playerState.status;
     final nextStatus = next.status;
+    if (nextStatus == PlayerStatus.error && previousStatus != PlayerStatus.error) {
+      _readState()?.channelFailed(_channel);
+    } else if (nextStatus == PlayerStatus.playing && _playedGeneration != _generation) {
+      _readState()?.channelPlayed(_channel);
+    }
     final staleListNodes = nextStatus == PlayerStatus.error ? _listFocusNodes : const <FocusNode>[];
     setState(() {
       _playerState = next;
@@ -370,6 +419,9 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
         _rootFocus,
         _playPauseFocus,
         _favouriteFocus,
+        _channelsFocus,
+        _lastFocus,
+        _sleepFocus,
         _qualityFocus,
         _fillFocus,
         _numberFocus,
@@ -430,7 +482,8 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   FocusNode get _restFocus => _isTv ? _rootFocus : _playPauseFocus;
 
   /// A dialog is open above the player and keeps the focus.
-  bool _covered = false;
+  bool get _covered => _dialogOpen || !(ModalRoute.of(context)?.isCurrent ?? true);
+  bool _dialogOpen = false;
 
   void _requestFocusSoon(FocusNode node) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -480,7 +533,10 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     nodes
       ..add(_playPauseFocus)
       ..add(_favouriteFocus)
+      ..add(_channelsFocus)
+      ..add(_lastFocus)
       ..add(_qualityFocus)
+      ..add(_sleepFocus)
       ..add(_fillFocus)
       ..add(_numberFocus);
     if (_state.audioTracks.length > 1) nodes.add(_audioFocus);
@@ -502,19 +558,56 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   // ---------------------------------------------------------------------------
   // Lists (quality and audio)
 
+  List<_Option> _options(_ListKind kind) => switch (kind) {
+    _ListKind.none => const [],
+    _ListKind.quality => [
+      for (final q in Quality.values)
+        (
+          key: 'quality-option-${q.name}',
+          label: q.label,
+          selected: q == (_readState()?.settings.quality ?? Quality.auto),
+          onTap: () => _chooseQuality(q),
+        ),
+    ],
+    _ListKind.audio => [
+      for (final t in _state.audioTracks)
+        (
+          key: 'audio-option-${t.index}',
+          label: t.label.isEmpty ? 'Track ${t.index + 1}' : t.label,
+          selected: t.selected,
+          onTap: () => _chooseAudio(t),
+        ),
+    ],
+    _ListKind.sleep => [
+      (
+        key: 'sleep-option-0',
+        label: 'Off',
+        selected: _readState()?.sleepAt.value == null,
+        onTap: () => _chooseSleep(null),
+      ),
+      for (final minutes in const [30, 60, 90])
+        (
+          key: 'sleep-option-$minutes',
+          label: '$minutes minutes',
+          selected: false,
+          onTap: () => _chooseSleep(Duration(minutes: minutes)),
+        ),
+    ],
+  };
+
   void _openList(_ListKind kind) {
-    final isQuality = kind == _ListKind.quality;
-    if (!isQuality && _state.audioTracks.length <= 1) return;
-    final count = isQuality ? Quality.values.length : _state.audioTracks.length;
-    if (count == 0) return;
-    final selected = isQuality
-        ? Quality.values.indexOf(_readState()?.settings.quality ?? Quality.auto)
-        : _state.audioTracks.indexWhere((t) => t.selected);
-    final nodes = [for (var i = 0; i < count; i++) FocusNode(debugLabel: 'player-list-$i')];
+    final options = _options(kind);
+    if (options.length <= 1) return;
+    final selected = options.indexWhere((o) => o.selected);
+    final nodes = [for (var i = 0; i < options.length; i++) FocusNode(debugLabel: 'player-list-$i')];
     setState(() {
       _openListKind = kind;
       _listFocusNodes = nodes;
-      _listReturnFocus = isQuality ? _qualityFocus : _audioFocus;
+      _listReturnFocus = switch (kind) {
+        _ListKind.quality => _qualityFocus,
+        _ListKind.sleep => _sleepFocus,
+        _ => _audioFocus,
+      };
     });
     _hideTimer?.cancel();
     _requestFocusSoon(nodes[selected < 0 ? 0 : selected]);
@@ -540,6 +633,19 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     if (appState != null && appState.settings.quality != quality) appState.setQuality(quality);
     _swallow(_controller.setQuality(quality));
     _poke();
+  }
+
+  void _chooseSleep(Duration? time) {
+    _closeList(returnFocus: _sleepFocus);
+    _readState()?.sleepIn(time);
+    _showNotice(time == null ? 'Sleep timer is off' : 'The app closes in ${time.inMinutes} minutes');
+    _poke();
+  }
+
+  String get _sleepLabel {
+    final at = _readState()?.sleepAt.value;
+    if (at == null) return 'Sleep timer';
+    return 'Sleep in ${(at.difference(DateTime.now()).inSeconds / 60).ceil()} min';
   }
 
   void _chooseAudio(AudioTrack track) {
@@ -568,10 +674,21 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
 
   Future<void> _editNumber() async {
     _hideTimer?.cancel();
-    _covered = true;
+    _dialogOpen = true;
     await showNumberDialog(context, _channel);
-    _covered = false;
+    _dialogOpen = false;
     _showControls(focus: _numberFocus);
+  }
+
+  Future<void> _openChannels() async {
+    if (_dialogOpen) return;
+    _hideControls();
+    _dialogOpen = true;
+    final chosen = await showChannelPanel(context, _channels, _channel);
+    _dialogOpen = false;
+    if (!mounted) return;
+    _requestFocusSoon(_rootFocus);
+    if (chosen != null && chosen.id != _channel.id) _gotoChannel(chosen);
   }
 
   void _toggleFill() {
@@ -702,6 +819,11 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
           _previousChannel();
         }
       }
+      return KeyEventResult.handled;
+    }
+
+    if (key == LogicalKeyboardKey.guide || key == LogicalKeyboardKey.mediaLast) {
+      if (isDown) key == LogicalKeyboardKey.guide ? unawaited(_openChannels()) : _lastChannel();
       return KeyEventResult.handled;
     }
 
@@ -873,7 +995,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                   ),
                 ),
               if (_isError) _errorPanel(state, gutter),
-              if (_openListKind != _ListKind.none) _listOverlay(appState, state, gutter),
+              if (_openListKind != _ListKind.none) _listOverlay(gutter),
             ],
           ),
         ),
@@ -1052,12 +1174,40 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
         ),
         PillButton(
           small: _isTv,
+          key: const ValueKey('channels-button'),
+          focusNode: _channelsFocus,
+          label: 'Channels',
+          round: true,
+          icon: CupertinoIcons.list_bullet,
+          onTap: () => unawaited(_openChannels()),
+        ),
+        PillButton(
+          small: _isTv,
+          key: const ValueKey('last-button'),
+          focusNode: _lastFocus,
+          label: 'Last channel',
+          round: true,
+          icon: CupertinoIcons.arrow_right_arrow_left,
+          onTap: _lastChannel,
+        ),
+        PillButton(
+          small: _isTv,
           key: const ValueKey('quality-button'),
           focusNode: _qualityFocus,
           round: _isTv,
           label: 'Quality: ${appState.settings.quality.label}',
           icon: CupertinoIcons.slider_horizontal_3,
           onTap: () => _openList(_ListKind.quality),
+        ),
+        PillButton(
+          small: _isTv,
+          key: const ValueKey('sleep-button'),
+          focusNode: _sleepFocus,
+          label: _sleepLabel,
+          round: true,
+          selected: appState.sleepAt.value != null,
+          icon: CupertinoIcons.moon_fill,
+          onTap: () => _openList(_ListKind.sleep),
         ),
         PillButton(
           small: _isTv,
@@ -1135,7 +1285,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    flex: 3,
+                    flex: 5,
                     child: Align(alignment: Alignment.centerRight, child: buttons),
                   ),
                 ],
@@ -1316,9 +1466,8 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     );
   }
 
-  Widget _listOverlay(AppState appState, PlayerState state, double gutter) {
-    final isQuality = _openListKind == _ListKind.quality;
-    final selectedQuality = appState.settings.quality;
+  Widget _listOverlay(double gutter) {
+    final options = _options(_openListKind);
     return Positioned.fill(
       child: Stack(
         children: [
@@ -1338,7 +1487,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 340),
                 child: Entrance(
-                  key: ValueKey(isQuality ? 'quality-list' : 'audio-list'),
+                  key: ValueKey('${_openListKind.name}-list'),
                   offset: const Offset(0, 30),
                   scaleFrom: 0.92,
                   child: Container(
@@ -1351,35 +1500,25 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          isQuality ? 'Quality' : 'Audio',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Tok.text),
-                        ),
+                        Text(switch (_openListKind) {
+                          _ListKind.quality => 'Quality',
+                          _ListKind.sleep => 'Sleep timer',
+                          _ => 'Audio',
+                        }, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Tok.text)),
                         const SizedBox(height: 8),
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxHeight: 320),
                           child: ListView(
                             shrinkWrap: true,
                             children: [
-                              if (isQuality)
-                                for (var i = 0; i < Quality.values.length && i < _listFocusNodes.length; i++)
+                              for (final (i, o) in options.indexed)
+                                if (i < _listFocusNodes.length)
                                   _listRow(
-                                    key: ValueKey('quality-option-${Quality.values[i].name}'),
-                                    label: Quality.values[i].label,
-                                    selected: Quality.values[i] == selectedQuality,
+                                    key: ValueKey(o.key),
+                                    label: o.label,
+                                    selected: o.selected,
                                     focusNode: _listFocusNodes[i],
-                                    onTap: () => _chooseQuality(Quality.values[i]),
-                                  )
-                              else
-                                for (var i = 0; i < state.audioTracks.length && i < _listFocusNodes.length; i++)
-                                  _listRow(
-                                    key: ValueKey('audio-option-${state.audioTracks[i].index}'),
-                                    label: state.audioTracks[i].label.isEmpty
-                                        ? 'Track ${state.audioTracks[i].index + 1}'
-                                        : state.audioTracks[i].label,
-                                    selected: state.audioTracks[i].selected,
-                                    focusNode: _listFocusNodes[i],
-                                    onTap: () => _chooseAudio(state.audioTracks[i]),
+                                    onTap: o.onTap,
                                   ),
                             ],
                           ),

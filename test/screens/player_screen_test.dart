@@ -181,6 +181,10 @@ bool buttonHasFocus(WidgetTester tester, Key key) {
   return focus?.hasPrimaryFocus ?? false;
 }
 
+/// The lines of the channel list have focus nodes of their own.
+bool panelHasFocus(String key) =>
+    FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<Pressable>()?.key == ValueKey(key);
+
 bool rootHasFocus(WidgetTester tester) => tester
     .widget<Focus>(find.byKey(const ValueKey('player-root-focus')))
     .focusNode!
@@ -430,7 +434,7 @@ void main() {
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
     expect(buttonHasFocus(tester, const ValueKey('favourite-button')), isTrue);
     await pressKey(tester, LogicalKeyboardKey.arrowRight);
-    expect(buttonHasFocus(tester, const ValueKey('quality-button')), isTrue);
+    expect(buttonHasFocus(tester, const ValueKey('channels-button')), isTrue);
     await pressKey(tester, LogicalKeyboardKey.arrowLeft);
     expect(buttonHasFocus(tester, const ValueKey('favourite-button')), isTrue);
 
@@ -438,6 +442,71 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(fake.opens.last.channel.id, 'd');
     expect(rootHasFocus(tester), isTrue);
+    await finish(tester);
+  });
+
+  testWidgets('0 goes back to the channel before, and back again', (tester) async {
+    final state = makeState();
+    final fake = FakeTvPlayerController();
+    await pumpPlayer(tester, state: state, fake: fake, list: channels, start: channels[0]);
+    Future<void> zero(String id) async {
+      await pressKey(tester, LogicalKeyboardKey.digit0);
+      await tester.pump(const Duration(milliseconds: 1600));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(fake.opens.last.channel.id, id);
+    }
+
+    await zero('a'); // nothing before it
+    expect(find.text('No earlier channel'), findsOneWidget);
+    await pressKey(tester, LogicalKeyboardKey.digit1);
+    await pressKey(tester, LogicalKeyboardKey.digit2);
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(fake.opens.last.channel.id, 'c');
+    await zero('a');
+    await zero('c');
+    await finish(tester);
+  });
+
+  testWidgets('the channel list opens beside the video and changes the channel', (tester) async {
+    final state = makeState();
+    final fake = FakeTvPlayerController();
+    await pumpPlayer(tester, state: state, fake: fake, list: channels, start: channels[1]);
+    fake.emit(PlayerStatus.playing);
+    await tester.pump();
+    await tapKey(tester, const ValueKey('channels-button'));
+    await tester.pumpAndSettle();
+    expect(panelHasFocus('panel-b'), isTrue);
+    fake.emit(PlayerStatus.buffering); // must not take the focus back
+    fake.emit(PlayerStatus.playing);
+    await tester.pump();
+    await tester.pump();
+    expect(panelHasFocus('panel-b'), isTrue);
+    await pressKey(tester, LogicalKeyboardKey.arrowDown);
+    expect(panelHasFocus('panel-c'), isTrue);
+    await pressKey(tester, LogicalKeyboardKey.select);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.byKey(const ValueKey('panel-c')), findsNothing);
+    expect(fake.opens.last.channel.id, 'c');
+    expect(rootHasFocus(tester), isTrue);
+    await finish(tester);
+  });
+
+  testWidgets('the sleep timer is set in the player and warns before it ends', (tester) async {
+    final state = makeState();
+    final fake = FakeTvPlayerController();
+    var slept = 0;
+    state.onSleep = () => slept++;
+    await pumpPlayer(tester, state: state, fake: fake, list: channels, start: channels[0], size: const Size(960, 540));
+    fake.emit(PlayerStatus.playing);
+    await tester.pump();
+    await tapKey(tester, const ValueKey('sleep-button'));
+    await tapKey(tester, const ValueKey('sleep-option-30'));
+    expect(state.sleepAt.value, isNotNull);
+    expect(slept, 0);
+    await tester.pump(const Duration(minutes: 31));
+    expect(slept, 1);
+    expect(state.sleepAt.value, isNull);
     await finish(tester);
   });
 

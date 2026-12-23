@@ -10,7 +10,7 @@ import 'form_field.dart';
 import 'motion.dart';
 import 'pressable.dart';
 
-enum _Choice { favourite, number }
+enum _Choice { favourite, number, hide }
 
 void _say(BuildContext context, String text) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
@@ -43,6 +43,12 @@ Future<void> showChannelMenu(BuildContext context, Channel channel) async {
               icon: CupertinoIcons.number,
               onTap: () => Navigator.of(context).pop(_Choice.number),
             ),
+            if (!state.settings.kids)
+              PillButton(
+                label: 'Hide this channel',
+                icon: CupertinoIcons.eye_slash,
+                onTap: () => Navigator.of(context).pop(_Choice.hide),
+              ),
           ],
         ),
       ),
@@ -55,10 +61,30 @@ Future<void> showChannelMenu(BuildContext context, Channel channel) async {
       _say(context, added ? '${channel.name} added to favourites' : '${channel.name} removed from favourites');
     case _Choice.number:
       await showNumberDialog(context, channel);
+    case _Choice.hide:
+      final box = context.findRenderObject();
+      final place = box is RenderBox && box.hasSize ? box.localToGlobal(box.size.center(Offset.zero)) : Offset.zero;
+      _say(context, '${channel.name} is hidden. Settings brings it back.');
+      state.hide(channel);
+      if (state.isTv) _focusNear(place);
     case null:
       break;
   }
 }
+
+/// Puts the remote on what is closest to [place], when the card it was on is gone.
+void _focusNear(Offset place) => WidgetsBinding.instance.addPostFrameCallback((_) {
+  final now = FocusManager.instance.primaryFocus;
+  if (now != null && now is! FocusScopeNode && now.context != null && now.canRequestFocus) return;
+  FocusNode? best;
+  var distance = double.infinity;
+  for (final node in FocusManager.instance.rootScope.descendants) {
+    if (node is FocusScopeNode || node.skipTraversal || node.context == null || !node.canRequestFocus) continue;
+    final d = (node.rect.center - place).distanceSquared;
+    if (d < distance) (best, distance) = (node, d);
+  }
+  best?.requestFocus();
+});
 
 /// Lets the user give [channel] a number of their own.
 Future<void> showNumberDialog(BuildContext context, Channel channel) =>

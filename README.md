@@ -5,6 +5,10 @@ Live Indian TV for Android TV and Android phones, built with Flutter. A personal
 - Channels from JioTV (with your own Jio number), Samsung TV Plus, iptv-org and your own M3U playlists
 - Works with a TV remote or by touch: home rows, browse, search, favourites, channel numbers (hold a channel to give it your own)
 - Quality, audio track, subtitle and screen-fill choices in the player
+- TV guide with reminders, a channel list beside the video, last channel (0 on the remote) and a sleep timer
+- Hide channels by hand; channels that never play are hidden by themselves
+- Kids mode with a PIN
+- Backup to a file on phones, or straight to another device on the same Wi-Fi
 - The Jio sign-in is kept encrypted on the device and only sent to Jio
 
 JioTV support uses JioTV's private service, not an official one, so it can stop working at any time.
@@ -40,7 +44,7 @@ flutter test
 flutter build apk --release --target-platform android-arm,android-arm64
 ```
 
-The app is Dart and Flutter, except for one Android file that shows the video.
+The app is Dart and Flutter, except for a few Android files: the video, updates and backup files.
 
 The icon, the TV banner and the two pictures in `assets/` are drawn from the strokes in `lib/widgets/logo.dart`:
 `flutter test tool/make_logo.dart`

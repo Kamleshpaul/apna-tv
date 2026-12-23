@@ -10,6 +10,7 @@ import '../widgets/dialog_buttons.dart';
 import '../widgets/motion.dart';
 import '../widgets/page_scroll.dart';
 import '../widgets/pressable.dart';
+import 'guide_screen.dart';
 
 class _Option {
   const _Option(this.value, this.name, this.count);
@@ -441,6 +442,9 @@ class _BrowseScreenState extends State<BrowseScreen> {
     final categories = _categories(channels, _source, _region);
     final filtered = _filtered(channels);
     const title = PageTitle('Browse');
+    final guide = state.guideChannels.isEmpty
+        ? null
+        : PillButton(label: 'TV guide', icon: CupertinoIcons.calendar, small: true, onTap: () => openGuide(context));
 
     if (isTv) {
       return Padding(
@@ -450,7 +454,16 @@ class _BrowseScreenState extends State<BrowseScreen> {
           children: [
             title,
             const SizedBox(height: 12),
-            _sourceRow(state, EdgeInsets.only(right: gutter)),
+            Row(
+              children: [
+                Expanded(child: _sourceRow(state, const EdgeInsets.only(right: 12))),
+                if (guide != null)
+                  Padding(
+                    padding: EdgeInsets.only(right: gutter),
+                    child: guide,
+                  ),
+              ],
+            ),
             const SizedBox(height: 14),
             Expanded(
               child: Row(
@@ -499,7 +512,15 @@ class _BrowseScreenState extends State<BrowseScreen> {
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 0), child: title),
+          Padding(
+            padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 0),
+            child: Row(
+              children: [
+                const Expanded(child: title),
+                ?guide,
+              ],
+            ),
+          ),
           const SizedBox(height: 10),
           _sourceRow(state, EdgeInsets.symmetric(horizontal: gutter)),
           const SizedBox(height: 6),

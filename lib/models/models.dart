@@ -37,8 +37,7 @@ class Programme {
 
   bool isLiveAt(int nowMs) => nowMs >= startMs && nowMs < endMs;
 
-  double progressAt(int nowMs) =>
-      endMs <= startMs ? 0 : ((nowMs - startMs) / (endMs - startMs)).clamp(0.0, 1.0);
+  double progressAt(int nowMs) => endMs <= startMs ? 0 : ((nowMs - startMs) / (endMs - startMs)).clamp(0.0, 1.0);
 }
 
 class Channel {
@@ -149,8 +148,53 @@ class Playlist {
   final String url;
 
   Map<String, dynamic> toJson() => {'name': name, 'url': url};
-  static Playlist fromJson(Map<String, dynamic> j) =>
-      Playlist(name: '${j['name'] ?? ''}', url: '${j['url'] ?? ''}');
+  static Playlist fromJson(Map<String, dynamic> j) => Playlist(name: '${j['name'] ?? ''}', url: '${j['url'] ?? ''}');
+}
+
+/// A channel that did not play: how many times running, and when it was last tried.
+typedef Failures = ({int count, int lastMs});
+
+/// A show the user wants to be told about when it starts.
+class Reminder {
+  const Reminder({required this.channelId, required this.title, required this.startMs});
+  final String channelId;
+  final String title;
+  final int startMs;
+
+  Map<String, dynamic> toJson() => {'channel': channelId, 'title': title, 'start': startMs};
+  static Reminder? fromJson(Object? j) => switch (j) {
+    {'channel': final String id, 'title': final String title, 'start': final int start} => Reminder(
+      channelId: id,
+      title: title,
+      startMs: start,
+    ),
+    _ => null,
+  };
+}
+
+final _kidsGroup = RegExp(r'\b(kids?|child(ren)?|cartoons?|animation)\b', caseSensitive: false);
+final _kidsName = RegExp(
+  r'\b(kids?|cartoons?|pogo|nick|nickelodeon|sonic|hungama|disney|toons?|bal bharat|chutti|kochu|chintu|baby|junior|jr)\b',
+  caseSensitive: false,
+);
+
+/// Whether [c] is for children, going by its category and its name.
+bool isForKids(Channel c) => _kidsGroup.hasMatch(c.group) || _kidsName.hasMatch(c.name);
+
+/// What is left of [all]: without what the user hid, without what never plays, and in kids mode only
+/// what is for children. A channel that failed lately goes to the end of its source.
+List<Channel> visibleChannels(List<Channel> all, AppSettings settings) {
+  if (settings.hidden.isEmpty && settings.failures.isEmpty && !settings.kids) return all;
+  final hidden = settings.hidden.toSet();
+  final bySource = <Source, (List<Channel>, List<Channel>)>{};
+  for (final c in all) {
+    if (hidden.contains(c.id) || settings.isBroken(c.id) || (settings.kids && !isForKids(c))) continue;
+    final (good, failing) = bySource.putIfAbsent(c.source, () => ([], []));
+    (settings.failures.containsKey(c.id) ? failing : good).add(c);
+  }
+  return [
+    for (final (good, failing) in bySource.values) ...[...good, ...failing],
+  ];
 }
 
 class AppSettings {
@@ -164,6 +208,12 @@ class AppSettings {
     this.iptvEnabled = true,
     this.hideAdult = true,
     this.playlists = const [],
+    this.hidden = const [],
+    this.failures = const {},
+    this.hideBroken = true,
+    this.reminders = const [],
+    this.kids = false,
+    this.pin = '',
   });
 
   final List<String> favourites;
@@ -180,7 +230,32 @@ class AppSettings {
   final bool hideAdult;
   final List<Playlist> playlists;
 
+  /// Channels the user doesn't want to see, in the order they were hidden.
+  final List<String> hidden;
+
+  /// Channels that did not play the last time.
+  final Map<String, Failures> failures;
+  final bool hideBroken;
+  final List<Reminder> reminders;
+
+  /// Only channels for children, until [pin] is entered.
+  final bool kids;
+  final String pin;
+
   static const maxRecent = 24;
+
+  /// So many failures running, and a channel counts as dead.
+  static const maxFailures = 3;
+
+  /// Whether [id] is left out because it never plays. A favourite never is.
+  bool isBroken(String id) => hideBroken && (failures[id]?.count ?? 0) >= maxFailures && !favourites.contains(id);
+
+  /// What a backup holds: nothing secret, and nothing that is only true for this device.
+  Map<String, dynamic> toBackup() => toJson()..removeWhere((key, _) => const {'failures', 'kids', 'pin'}.contains(key));
+
+  /// The settings of a backup, on this device.
+  AppSettings restored(Map<String, dynamic> backup) =>
+      fromJson(backup).copyWith(failures: failures, kids: kids, pin: pin);
 
   AppSettings copyWith({
     List<String>? favourites,
@@ -192,6 +267,12 @@ class AppSettings {
     bool? iptvEnabled,
     bool? hideAdult,
     List<Playlist>? playlists,
+    List<String>? hidden,
+    Map<String, Failures>? failures,
+    bool? hideBroken,
+    List<Reminder>? reminders,
+    bool? kids,
+    String? pin,
   }) => AppSettings(
     favourites: favourites ?? this.favourites,
     recent: recent ?? this.recent,
@@ -202,6 +283,12 @@ class AppSettings {
     iptvEnabled: iptvEnabled ?? this.iptvEnabled,
     hideAdult: hideAdult ?? this.hideAdult,
     playlists: playlists ?? this.playlists,
+    hidden: hidden ?? this.hidden,
+    failures: failures ?? this.failures,
+    hideBroken: hideBroken ?? this.hideBroken,
+    reminders: reminders ?? this.reminders,
+    kids: kids ?? this.kids,
+    pin: pin ?? this.pin,
   );
 
   Map<String, dynamic> toJson() => {
@@ -214,6 +301,14 @@ class AppSettings {
     'iptvEnabled': iptvEnabled,
     'hideAdult': hideAdult,
     'playlists': [for (final p in playlists) p.toJson()],
+    'hidden': hidden,
+    'failures': {
+      for (final MapEntry(:key, :value) in failures.entries) key: [value.count, value.lastMs],
+    },
+    'hideBroken': hideBroken,
+    'reminders': [for (final r in reminders) r.toJson()],
+    'kids': kids,
+    'pin': pin,
   };
 
   static AppSettings fromJson(Map<String, dynamic> j) {
@@ -236,6 +331,19 @@ class AppSettings {
           for (final p in j['playlists'] as List)
             if (p is Map<String, dynamic>) Playlist.fromJson(p),
       ],
+      hidden: strings(j['hidden']),
+      failures: {
+        if (j['failures'] case final Map<String, dynamic> failures)
+          for (final MapEntry(:key, :value) in failures.entries)
+            if (value case [final int count, final int last]) key: (count: count, lastMs: last),
+      },
+      hideBroken: j['hideBroken'] != false,
+      reminders: [
+        if (j['reminders'] case final List<dynamic> reminders)
+          for (final r in reminders) ?Reminder.fromJson(r),
+      ],
+      kids: j['kids'] == true && j['pin'] is String,
+      pin: j['pin'] is String ? j['pin'] as String : '',
     );
   }
 }

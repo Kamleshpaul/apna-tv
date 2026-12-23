@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_tv/models/models.dart';
 import 'package:my_tv/providers/app_state.dart';
+import 'package:my_tv/screens/guide_screen.dart';
 import 'package:my_tv/screens/home_screen.dart';
 import 'package:my_tv/screens/player_screen.dart';
 import 'package:my_tv/screens/shell.dart';
@@ -1124,5 +1126,77 @@ void main() {
     updater.released = '0.1.2';
     await wait();
     expect(find.textContaining('0.1.2'), findsOneWidget);
+  });
+
+  testWidgets('the TV guide: the remote moves through time and channels, OK sets a reminder', (tester) async {
+    final state = await _pumpShell(tester, isTv: true, size: const Size(960, 540));
+    unawaited(openGuide(tester.element(find.byType(HomeScreen))));
+    await tester.pumpAndSettle();
+    Finder marked(String title) =>
+        find.descendant(of: find.byKey(const ValueKey('guide-marked')), matching: find.text(title));
+    expect(marked('Morning Bulletin'), findsOneWidget);
+    await _key(tester, LogicalKeyboardKey.arrowRight);
+    expect(marked('Midday Report'), findsOneWidget);
+    expect(state.settings.reminders, isEmpty);
+    await _key(tester, LogicalKeyboardKey.enter);
+    expect(state.settings.reminders.single.title, 'Midday Report');
+    expect(find.byType(GuideScreen), findsOneWidget);
+    await _key(tester, LogicalKeyboardKey.enter);
+    expect(state.settings.reminders, isEmpty);
+    await _key(tester, LogicalKeyboardKey.arrowLeft);
+    await _key(tester, LogicalKeyboardKey.arrowDown);
+    expect(marked('Grand Final'), findsOneWidget);
+    await _key(tester, LogicalKeyboardKey.arrowUp);
+    expect(marked('Morning Bulletin'), findsOneWidget);
+    await _systemBack(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(GuideScreen), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a due reminder asks, and Cancel leaves everything as it is', (tester) async {
+    final state = await _pumpShell(tester, isTv: true, size: const Size(960, 540));
+    state.due.value = const Reminder(channelId: 'sam:1', title: 'Midday Report', startMs: 0);
+    await tester.pumpAndSettle();
+    expect(find.text('Starts now on Alpha News.'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PlayerScreen), findsNothing);
+  });
+
+  testWidgets('kids mode locks Settings until the PIN is entered', (tester) async {
+    final state = await _pumpShell(tester, isTv: false, size: const Size(420, 5200));
+    await tester.tap(find.text('Settings').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Turn on kids mode'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText).last, '4821');
+    await tester.tap(find.text('Turn on'));
+    await tester.pumpAndSettle();
+    expect((state.settings.kids, state.settings.pin), (true, '4821'));
+    expect(find.text('Clear favourites'), findsNothing);
+
+    await tester.tap(find.text('Turn off'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText).last, '1111');
+    await tester.tap(find.text('Turn off').last);
+    await tester.pumpAndSettle();
+    expect(find.text('That is not the PIN.'), findsOneWidget);
+    expect(state.settings.kids, true);
+    await tester.enterText(find.byType(EditableText).last, '4821');
+    await tester.tap(find.text('Turn off').last);
+    await tester.pumpAndSettle();
+    expect((state.settings.kids, state.settings.pin), (false, ''));
+    expect(find.text('Clear favourites'), findsOneWidget);
+  });
+
+  testWidgets('holding a channel can hide it', (tester) async {
+    final state = await _pumpShell(tester, isTv: true, size: const Size(960, 1200));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.widgetWithText(ChannelCard, 'Morning Bulletin').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hide this channel'));
+    await tester.pumpAndSettle();
+    expect(state.settings.hidden, ['sam:1']);
   });
 }
