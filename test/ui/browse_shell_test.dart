@@ -1,0 +1,923 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:my_tv/core/app_state.dart';
+import 'package:my_tv/core/models.dart';
+import 'package:my_tv/core/net.dart';
+import 'package:my_tv/core/store.dart';
+import 'package:my_tv/ui/channel_widgets.dart';
+import 'package:my_tv/ui/home_page.dart';
+import 'package:my_tv/ui/player_page.dart';
+import 'package:my_tv/ui/pressable.dart';
+import 'package:my_tv/ui/shell.dart';
+import 'package:my_tv/ui/theme.dart';
+
+class _FakeNet extends Net {
+  _FakeNet(super.dir);
+  @override
+  Future<String> cached(
+    String name,
+    List<String> urls,
+    Duration maxAge, {
+    bool force = false,
+  }) async => throw const SocketException('fake network');
+}
+
+class FakeAppState extends AppState {
+  FakeAppState({
+    required Directory dir,
+    required bool isTv,
+    AppSettings? settings,
+    List<Channel> channels = const [],
+    Map<Source, Catalog>? catalogs,
+    bool loading = false,
+  }) : _channels = channels,
+       _catalogs = catalogs ?? _deriveCatalogs(channels),
+       _loading = loading,
+       super(
+         net: _FakeNet(dir),
+         store: Store(dir),
+         isTv: isTv,
+         settings: settings ?? const AppSettings(),
+       );
+
+  final List<Channel> _channels;
+  final Map<Source, Catalog> _catalogs;
+  bool _loading;
+  int refreshCalls = 0;
+  bool? lastRefreshForce;
+
+  static Map<Source, Catalog> _deriveCatalogs(List<Channel> channels) {
+    const regions = [
+      Region('IN', 'India'),
+      Region('US', 'United States'),
+      Region('GB', 'United Kingdom'),
+    ];
+    return {
+      for (final s in Source.values)
+        s: Catalog(
+          channels: [
+            for (final c in channels)
+              if (c.source == s) c,
+          ],
+          regions: s == Source.playlist ? const [] : regions,
+        ),
+    };
+  }
+
+  void setLoading(bool v) {
+    _loading = v;
+    notifyListeners();
+  }
+
+  @override
+  List<Channel> get channels => _channels;
+  @override
+  bool get loading => _loading;
+  @override
+  Catalog catalog(Source s) => _catalogs[s] ?? const Catalog();
+  @override
+  bool isLoading(Source s) => _loading;
+
+  Map<String, Channel> get _byId => {for (final c in _channels) c.id: c};
+  @override
+  Channel? byId(String id) => _byId[id];
+  List<Channel> _resolveFake(List<String> ids) => [
+    for (final id in ids)
+      if (_byId[id] != null) _byId[id]!,
+  ];
+  @override
+  List<Channel> get favourites => _resolveFake(settings.favourites);
+  @override
+  List<Channel> get recent => _resolveFake(settings.recent);
+  @override
+  String regionName(String code) {
+    for (final c in _catalogs.values) {
+      for (final r in c.regions) {
+        if (r.code == code) return r.name;
+      }
+    }
+    return const {
+          'IN': 'India',
+          'US': 'United States',
+          'GB': 'United Kingdom',
+        }[code] ??
+        code;
+  }
+
+  @override
+  Future<void> refresh({bool force = false}) async {
+    refreshCalls++;
+    lastRefreshForce = force;
+    notifyListeners();
+  }
+}
+
+List<Channel> _fixtures() {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  const halfHour = 1800000;
+  Programme prog(String title, int start, int end) =>
+      Programme(title, start, end);
+  return [
+    const Channel(
+      id: 'm3u:1',
+      source: Source.playlist,
+      name: 'Kappa Kids',
+      url: 'https://x/1',
+      group: 'Kids',
+      region: 'My List',
+    ),
+    Channel(
+      id: 'sam:1',
+      source: Source.samsung,
+      name: 'Alpha News',
+      url: 'https://x/2',
+      group: 'News',
+      region: 'IN',
+      number: 1,
+      programmes: [
+        prog('Morning Bulletin', now - halfHour, now + halfHour),
+        prog('Midday Report', now + halfHour, now + 5400000),
+      ],
+    ),
+    Channel(
+      id: 'sam:2',
+      source: Source.samsung,
+      name: 'Beta Sports',
+      url: 'https://x/3',
+      group: 'Sports',
+      region: 'US',
+      programmes: [prog('Grand Final', now - halfHour, now + halfHour)],
+    ),
+    const Channel(
+      id: 'sam:3',
+      source: Source.samsung,
+      name: 'Gamma Music',
+      url: 'https://x/4',
+      group: 'Music',
+      region: 'IN',
+    ),
+    const Channel(
+      id: 'sam:4',
+      source: Source.samsung,
+      name: 'A very long television channel name for testing purposes',
+      url: 'https://x/5',
+      group: 'Entertainment',
+      region: 'US',
+    ),
+    Channel(
+      id: 'iptv:1',
+      source: Source.iptvOrg,
+      name: 'Delta News',
+      url: 'https://x/6',
+      group: 'News',
+      region: 'IN',
+      programmes: [
+        prog('News Tonight', now - halfHour, now + halfHour),
+        prog('Late Film', now + halfHour, now + 5400000),
+      ],
+    ),
+    const Channel(
+      id: 'iptv:2',
+      source: Source.iptvOrg,
+      name: 'Newsweek Daily',
+      url: 'https://x/7',
+      group: 'General',
+      region: 'GB',
+    ),
+    Channel(
+      id: 'iptv:3',
+      source: Source.iptvOrg,
+      name: 'Zeta Movies',
+      url: 'https://x/8',
+      group: 'Movies',
+      region: 'US',
+      programmes: [prog('News Special', now - halfHour, now + halfHour)],
+    ),
+  ];
+}
+
+Future<FakeAppState> _pumpShell(
+  WidgetTester tester, {
+  required bool isTv,
+  Size size = const Size(360, 640),
+  double textScale = 1.0,
+  AppSettings? settings,
+  List<Channel>? channels,
+  Map<Source, Catalog>? catalogs,
+  bool loading = false,
+}) async {
+  final dir = Directory.systemTemp.createTempSync('mytv_shell_test_');
+  addTearDown(() {
+    try {
+      dir.deleteSync(recursive: true);
+    } catch (_) {}
+  });
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final state = FakeAppState(
+    dir: dir,
+    isTv: isTv,
+    settings:
+        settings ??
+        const AppSettings(recent: ['sam:1'], favourites: ['iptv:1']),
+    channels: channels ?? _fixtures(),
+    catalogs: catalogs,
+    loading: loading,
+  );
+  addTearDown(state.dispose);
+  await tester.pumpWidget(
+    AppScope(
+      state: state,
+      child: MaterialApp(
+        theme: appTheme(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: const Shell(),
+      ),
+    ),
+  );
+  await tester.pump(const Duration(milliseconds: 350));
+  return state;
+}
+
+void _focusText(WidgetTester tester, String text) {
+  Focus.of(tester.element(find.text(text).first)).requestFocus();
+}
+
+Future<void> _key(WidgetTester tester, LogicalKeyboardKey k) async {
+  await tester.sendKeyDownEvent(k);
+  await tester.sendKeyUpEvent(k);
+  await tester.pump(const Duration(milliseconds: 80));
+}
+
+String? _focusedLabel() {
+  final ctx = FocusManager.instance.primaryFocus?.context;
+  if (ctx == null) return null;
+  String? found;
+  ctx.visitAncestorElements((e) {
+    final w = e.widget;
+    if (w is PillButton) {
+      found = w.label;
+      return false;
+    }
+    if (w is Pressable && w.label != null) {
+      found = w.label;
+      return false;
+    }
+    return true;
+  });
+  return found;
+}
+
+bool _focusInside(Type type) {
+  final ctx = FocusManager.instance.primaryFocus?.context;
+  if (ctx == null) return false;
+  var inside = false;
+  ctx.visitAncestorElements((e) {
+    if (e.widget.runtimeType == type) {
+      inside = true;
+      return false;
+    }
+    return true;
+  });
+  return inside;
+}
+
+Future<void> _dragSettingsUp(WidgetTester tester) async {
+  await tester.drag(find.byType(ListView).first, const Offset(0, -500));
+  await tester.pump(const Duration(milliseconds: 250));
+}
+
+Future<void> _ensureTextVisible(WidgetTester tester, String text) async {
+  final f = find.text(text, skipOffstage: false);
+  if (f.evaluate().isNotEmpty) {
+    await Scrollable.ensureVisible(tester.element(f.first), alignment: 0.5);
+    await tester.pump(const Duration(milliseconds: 300));
+    return;
+  }
+  await _dragSettingsUp(tester);
+}
+
+Future<void> _tapText(WidgetTester tester, String text) async {
+  final f = find.text(text, skipOffstage: false);
+  await Scrollable.ensureVisible(tester.element(f.first), alignment: 0.5);
+  await tester.pump(const Duration(milliseconds: 250));
+  await tester.tap(f.first);
+  await tester.pump(const Duration(milliseconds: 250));
+}
+
+Future<void> _systemBack(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
+void main() {
+  testWidgets(
+    'TV: Watch focused at start, Left reaches rail current page, Right returns, OK opens page',
+    (tester) async {
+      await _pumpShell(tester, isTv: true, size: const Size(960, 540));
+      expect(find.byType(PhoneNav), findsNothing);
+      expect(_focusedLabel(), 'Watch');
+
+      // Left from the featured Watch button (leftmost content) goes to the rail
+      // landing on the current page (Home), and the rail widens with labels.
+      await _key(tester, LogicalKeyboardKey.arrowLeft);
+      expect(_focusedLabel(), 'Home');
+      expect(find.text('Browse'), findsWidgets);
+
+      // Down to Browse in the rail, OK opens it; focus stays on the rail entry.
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(_focusedLabel(), 'Browse');
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(find.text('All (8)'), findsOneWidget);
+      expect(_focusedLabel(), 'Browse');
+
+      // Right goes back into the content.
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      expect(_focusInside(HomePage), isFalse);
+      expect(_focusedLabel(), isNotNull);
+      expect(
+        _focusedLabel(),
+        isNot(anyOf('Home', 'Browse', 'Search', 'Favourites', 'Settings')),
+      );
+
+      // Left again returns to the rail on the current page (Browse).
+      await _key(tester, LogicalKeyboardKey.arrowLeft);
+      await _key(tester, LogicalKeyboardKey.arrowLeft);
+      expect(_focusedLabel(), 'Browse');
+
+      // Back from a page goes Home and focus is restored into Home.
+      await _key(tester, LogicalKeyboardKey.arrowRight);
+      expect(_focusInside(HomePage), isFalse);
+      await _systemBack(tester);
+      expect(_focusedLabel(), 'Watch');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('TV: opening Search does not autofocus the text field', (
+    tester,
+  ) async {
+    await _pumpShell(tester, isTv: true, size: const Size(960, 540));
+    await _key(tester, LogicalKeyboardKey.arrowLeft);
+    await _key(tester, LogicalKeyboardKey.arrowDown);
+    await _key(tester, LogicalKeyboardKey.arrowDown);
+    expect(_focusedLabel(), 'Search');
+    await _key(tester, LogicalKeyboardKey.enter);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(TextField), findsOneWidget);
+    // Focus is still on the rail entry, not in the field (no keyboard).
+    expect(_focusedLabel(), 'Search');
+    // Right reaches the field when the user chooses to type.
+    await _key(tester, LogicalKeyboardKey.arrowRight);
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    expect(ctx, isNotNull);
+    var inField = ctx!.widget is EditableText;
+    ctx.visitAncestorElements((e) {
+      if (e.widget is EditableText) inField = true;
+      return !inField;
+    });
+    expect(inField, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('TV favourites: removing a favourite keeps focus in the grid', (
+    tester,
+  ) async {
+    await _pumpShell(
+      tester,
+      isTv: true,
+      size: const Size(960, 540),
+      settings: const AppSettings(favourites: ['sam:1', 'sam:2']),
+    );
+    await _key(tester, LogicalKeyboardKey.arrowLeft);
+    for (var i = 0; i < 3; i++) {
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+    }
+    expect(_focusedLabel(), 'Favourites');
+    await _key(tester, LogicalKeyboardKey.enter);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Alpha News'), findsWidgets);
+    await _key(tester, LogicalKeyboardKey.arrowRight);
+    expect(_focusInside(ChannelCard), isTrue);
+    await tester.longPress(
+      find.widgetWithText(ChannelCard, 'Alpha News').first,
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Alpha News'), findsNothing);
+    expect(find.text('Beta Sports'), findsWidgets);
+    // Focus was restored to a remaining card rather than vanishing.
+    expect(FocusManager.instance.primaryFocus, isNotNull);
+    expect(_focusInside(ChannelCard), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('phone: the bar switches pages in portrait and landscape', (
+    tester,
+  ) async {
+    await _pumpShell(tester, isTv: false);
+    expect(find.byType(PhoneNav), findsOneWidget);
+    expect(
+      tester.widget<PhoneNav>(find.byType(PhoneNav)).selectedIndex,
+      0,
+    );
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PhoneNav),
+        matching: find.text('Browse'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      tester.widget<PhoneNav>(find.byType(PhoneNav)).selectedIndex,
+      1,
+    );
+    expect(find.text('All (8)'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PhoneNav),
+        matching: find.text('Search'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(TextField), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PhoneNav),
+        matching: find.text('Favourites'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Delta News'), findsOneWidget);
+
+    // Landscape.
+    tester.view.physicalSize = const Size(640, 360);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PhoneNav),
+        matching: find.text('Settings'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      tester.widget<PhoneNav>(find.byType(PhoneNav)).selectedIndex,
+      4,
+    );
+    expect(find.text('Default quality'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'phone browse filtering: source, Samsung home region, category, resets',
+    (tester) async {
+      await _pumpShell(tester, isTv: false);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PhoneNav),
+          matching: find.text('Browse'),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Kappa Kids'), findsWidgets);
+      expect(find.text('Delta News'), findsWidgets);
+
+      // Samsung: region defaults to the home country (IN) when it exists.
+      await tester.tap(find.text('Samsung TV Plus (4)'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Region: India'), findsOneWidget);
+      expect(find.text('Alpha News'), findsWidgets);
+      expect(find.text('Gamma Music'), findsWidgets);
+      expect(find.text('Beta Sports'), findsNothing);
+      expect(find.text('Delta News'), findsNothing);
+
+      // Category within Samsung + India.
+      await _tapText(tester, 'News (1)');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Alpha News'), findsWidgets);
+      expect(find.text('Gamma Music'), findsNothing);
+
+      // Region via bottom sheet back to all regions; News still applies.
+      await tester.tap(find.text('Region: India'));
+      await tester.pumpAndSettle();
+      expect(find.text('All regions'), findsWidgets);
+      await tester.tap(find.text('All regions').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Region: All regions'), findsOneWidget);
+
+      // Pick US region, then Sports category.
+      await tester.tap(find.text('Region: All regions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('United States').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Region: United States'), findsOneWidget);
+      expect(find.text('Sports (1)', skipOffstage: false), findsOneWidget);
+      await _tapText(tester, 'Sports (1)');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Beta Sports'), findsWidgets);
+
+      // Switching back to Samsung re-defaults region to home and drops Sports.
+      await tester.tap(find.text('All (8)'));
+      await tester.pump(const Duration(milliseconds: 300));
+      // All + US + Sports still shows Beta only.
+      expect(find.text('Beta Sports'), findsWidgets);
+      expect(find.text('Alpha News'), findsNothing);
+      await tester.tap(find.text('Samsung TV Plus (4)'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Region: India'), findsOneWidget);
+      expect(find.text('Alpha News'), findsWidgets);
+      expect(find.text('Beta Sports'), findsNothing);
+    },
+  );
+
+  testWidgets('browse only offers sources that have channels', (tester) async {
+    final channels = _fixtures()
+        .where((c) => c.source == Source.samsung)
+        .toList();
+    await _pumpShell(tester, isTv: false, channels: channels);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PhoneNav),
+        matching: find.text('Browse'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('All (4)'), findsOneWidget);
+    expect(find.text('Samsung TV Plus (4)'), findsOneWidget);
+    expect(find.text('Free IPTV (3)'), findsNothing);
+    expect(find.text('My playlists (1)'), findsNothing);
+  });
+
+  testWidgets(
+    'search: 2 letters, prefix first, programme matches, debounce, Down leaves field',
+    (tester) async {
+      await _pumpShell(tester, isTv: false);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PhoneNav),
+          matching: find.text('Search'),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+      final field = find.byType(TextField);
+
+      await tester.enterText(field, 'n');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('Type at least 2 letters'), findsOneWidget);
+
+      await tester.enterText(field, 'news');
+      await tester.pump(const Duration(milliseconds: 100));
+      // Debounce: not applied yet.
+      expect(find.textContaining('Type at least 2 letters'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('4 results'), findsOneWidget);
+      expect(find.text('Newsweek Daily'), findsOneWidget);
+      expect(find.text('Alpha News'), findsWidgets);
+      expect(find.text('Delta News'), findsWidgets);
+      expect(find.text('Zeta Movies'), findsOneWidget);
+      // Prefix match ("Newsweek Daily") is the first card.
+      final firstCard = tester
+          .widgetList<ChannelCard>(find.byType(ChannelCard))
+          .first;
+      expect(firstCard.channel.name, 'Newsweek Daily');
+
+      // Down from the field moves focus into the results grid.
+      await tester.tap(field);
+      await tester.pump(const Duration(milliseconds: 150));
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(_focusInside(ChannelCard), isTrue);
+
+      await tester.enterText(field, 'zzzz');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('No matches for "zzzz".'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'home: featured, continue watching, source rows, See all opens Browse on that source',
+    (tester) async {
+      await _pumpShell(tester, isTv: false);
+      expect(find.text('Alpha News'), findsWidgets);
+      expect(find.text('On now'), findsOneWidget);
+      expect(find.text('Morning Bulletin'), findsWidgets);
+      expect(find.textContaining('min left'), findsWidgets);
+      expect(find.textContaining('Next: Midday Report'), findsOneWidget);
+      expect(
+        find.text('Continue watching', skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(find.text('Samsung TV Plus'), findsWidgets);
+      expect(find.text('Free IPTV', skipOffstage: false), findsWidgets);
+      expect(find.text('Add to favourites'), findsOneWidget);
+
+      await _tapText(tester, 'See all');
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Region: India'), findsOneWidget);
+      expect(find.text('Samsung TV Plus (4)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('home: without recents featured falls back to first channel', (
+    tester,
+  ) async {
+    await _pumpShell(tester, isTv: false, settings: const AppSettings());
+    expect(find.text('Continue watching'), findsNothing);
+    expect(find.text('Kappa Kids'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('home: loading, empty and failed states with Retry', (
+    tester,
+  ) async {
+    final loadingState = await _pumpShell(
+      tester,
+      isTv: false,
+      channels: const [],
+      loading: true,
+    );
+    expect(find.text('Loading channels...'), findsOneWidget);
+    loadingState.setLoading(false);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('No channels yet'), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(loadingState.refreshCalls, 1);
+    expect(loadingState.lastRefreshForce, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('home: failed state shows warnings', (tester) async {
+    await _pumpShell(
+      tester,
+      isTv: false,
+      channels: const [],
+      catalogs: const {
+        Source.samsung: Catalog(
+          warnings: ['Samsung TV Plus: could not connect'],
+        ),
+      },
+    );
+    expect(find.text('Channels could not be loaded'), findsOneWidget);
+    expect(find.text('Samsung TV Plus: could not connect'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('favourites: phone empty note tells how to add', (tester) async {
+    await _pumpShell(tester, isTv: false, settings: const AppSettings());
+    await tester.tap(
+      find.descendant(
+        of: find.byType(PhoneNav),
+        matching: find.text('Favourites'),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      find.text('Long-press a channel to add it to favourites.'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'settings: quality, toggles, playlist add validation and remove confirm, reload, clears',
+    (tester) async {
+      final state = await _pumpShell(
+        tester,
+        isTv: false,
+        settings: const AppSettings(
+          recent: ['sam:1'],
+          favourites: ['iptv:1'],
+          playlists: [
+            Playlist(name: 'Seed', url: 'https://seed.example/x.m3u'),
+          ],
+        ),
+        catalogs: const {
+          Source.samsung: Catalog(
+            warnings: ['Samsung TV Plus: could not connect'],
+          ),
+        },
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(PhoneNav),
+          matching: find.text('Settings'),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // Quality.
+      await tester.tap(find.text('High'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(state.settings.quality, Quality.high);
+
+      // Toggles.
+      await tester.tap(find.text('Resume last channel'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(state.settings.resumeLast, isTrue);
+      // Samsung toggle by tap; later rows by focusing them and pressing OK
+      // (pointer taps on rows in this scrolling list race the focus scroll).
+      await tester.tap(find.text('Samsung TV Plus').first);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(state.settings.samsungEnabled, isFalse);
+      _focusText(tester, 'Free IPTV');
+      await tester.pump(const Duration(milliseconds: 300));
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(state.settings.iptvEnabled, isFalse);
+
+      // Hide adult toggle is just below the sources.
+      _focusText(tester, 'Hide adult channels');
+      await tester.pump(const Duration(milliseconds: 300));
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(state.settings.hideAdult, isFalse);
+
+      // Add playlist validation.
+      await _ensureTextVisible(tester, 'Add playlist');
+      await tester.tap(find.text('Add playlist'));
+      await tester.pump(const Duration(milliseconds: 400));
+      final fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      expect(fields, findsNWidgets(2));
+      await tester.enterText(fields.at(0), 'Mine');
+      await tester.enterText(fields.at(1), 'notaurl');
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('Add playlist'),
+            )
+            .last,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Enter a valid http or https address.'), findsOneWidget);
+      await tester.enterText(fields.at(1), 'https://example.com/list.m3u');
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('Add playlist'),
+            )
+            .last,
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        state.settings.playlists.map((p) => p.name),
+        containsAll(['Seed', 'Mine']),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+
+      // Reload channels (force) with counts and a warning present.
+      await _ensureTextVisible(tester, 'Reload channels');
+      expect(
+        find.text('Samsung TV Plus: could not connect', skipOffstage: false),
+        findsWidgets,
+      );
+      await tester.tap(find.text('Reload channels'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(state.lastRefreshForce, isTrue);
+      expect(state.refreshCalls, greaterThanOrEqualTo(1));
+
+      // Remove playlist: cancel keeps it, confirm removes it.
+      await _ensureTextVisible(tester, 'Seed');
+      await tester.tap(find.text('Remove').first);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Remove playlist?'), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Cancel'),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(state.settings.playlists.length, 2);
+      await _ensureTextVisible(tester, 'Seed');
+      await tester.tap(find.text('Remove').first);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Remove'),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(state.settings.playlists.map((p) => p.name), ['Mine']);
+
+      // Clear recent with confirmation.
+      await _ensureTextVisible(tester, 'Clear recent channels');
+      await tester.tap(find.text('Clear recent channels'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Clear'),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(state.settings.recent, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('resume last channel opens the player once at start', (
+    tester,
+  ) async {
+    await _pumpShell(
+      tester,
+      isTv: false,
+      settings: const AppSettings(resumeLast: true, recent: ['sam:2']),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(PlayerPage), findsOneWidget);
+    await _systemBack(tester);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(PlayerPage), findsNothing);
+  });
+
+  testWidgets(
+    'no overflow at 360x640 phone with text scale 1.5 on every page',
+    (tester) async {
+      await _pumpShell(tester, isTv: false, textScale: 1.5);
+      expect(tester.takeException(), isNull);
+      for (final label in ['Browse', 'Search', 'Favourites', 'Settings']) {
+        await tester.tap(
+          find.descendant(
+            of: find.byType(PhoneNav),
+            matching: find.text(label),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(tester.takeException(), isNull, reason: 'page $label');
+        if (label == 'Search') {
+          await tester.enterText(find.byType(TextField), 'news');
+          await tester.pump(const Duration(milliseconds: 350));
+          expect(tester.takeException(), isNull);
+        }
+        if (label == 'Settings') {
+          for (var i = 0; i < 6; i++) {
+            await _dragSettingsUp(tester);
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'settings scroll $i',
+            );
+          }
+        }
+      }
+    },
+  );
+
+  testWidgets('no overflow at 960x540 TV with text scale 1.5', (tester) async {
+    await _pumpShell(
+      tester,
+      isTv: true,
+      size: const Size(960, 540),
+      textScale: 1.5,
+    );
+    expect(tester.takeException(), isNull);
+
+    Future<void> tapRail(List<IconData> icons, String reason) async {
+      for (final icon in icons) {
+        final f = find.byIcon(icon);
+        if (f.hitTestable().evaluate().isNotEmpty) {
+          await tester.tap(f.first);
+          break;
+        }
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull, reason: reason);
+    }
+
+    await tapRail([Icons.grid_view], 'browse');
+    await tapRail([Icons.search], 'search');
+    await tester.enterText(find.byType(TextField), 'news');
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(tester.takeException(), isNull, reason: 'search results');
+    await tapRail([Icons.favorite_border, Icons.favorite], 'favourites');
+    await tapRail([Icons.settings_outlined, Icons.settings], 'settings');
+    for (var i = 0; i < 6; i++) {
+      await _dragSettingsUp(tester);
+      expect(tester.takeException(), isNull, reason: 'tv settings scroll $i');
+    }
+    await tapRail([Icons.home_outlined, Icons.home], 'home again');
+  });
+}

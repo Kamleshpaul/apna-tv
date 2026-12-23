@@ -1,0 +1,485 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../core/app_state.dart';
+import '../core/models.dart';
+import '../jio/jio_client.dart';
+import 'form_field.dart';
+import 'jio_sign_in.dart';
+import 'motion.dart';
+import 'pressable.dart';
+import 'theme.dart';
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key});
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  final _opening = Stopwatch()..start();
+  final FocusNode _jioFocus = FocusNode(debugLabel: 'jio-button');
+  final FocusNode _addFocus = FocusNode(debugLabel: 'add-playlist-button');
+  final FocusNode _clearRecentFocus = FocusNode(debugLabel: 'clear-recent-button');
+  final FocusNode _clearFavouritesFocus = FocusNode(debugLabel: 'clear-favourites-button');
+
+  @override
+  void dispose() {
+    _jioFocus.dispose();
+    _addFocus.dispose();
+    _clearRecentFocus.dispose();
+    _clearFavouritesFocus.dispose();
+    super.dispose();
+  }
+
+  void _refocus(FocusNode node) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) node.requestFocus();
+    });
+  }
+
+  Future<bool> _confirm(String title, String message, String confirmLabel) async {
+    final result = await showPop<bool>(
+      context,
+      (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          PillButton(label: 'Cancel', onTap: () => Navigator.of(context).pop(false)),
+          PillButton(label: confirmLabel, primary: true, onTap: () => Navigator.of(context).pop(true)),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  Future<void> _jioSignIn() async {
+    await showJioSignIn(context);
+    if (mounted) _refocus(_jioFocus);
+  }
+
+  Future<void> _jioSignOut() async {
+    final ok = await _confirm(
+      'Sign out of JioTV?',
+      'JioTV channels will disappear until you sign in again.',
+      'Sign out',
+    );
+    if (!mounted) return;
+    if (ok) {
+      try {
+        await AppScope.read(context).jioSignOut();
+      } on JioError catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+    if (mounted) _refocus(_jioFocus);
+  }
+
+  Future<void> _openAddPlaylist() async {
+    await showPop<bool>(context, (context) => const _AddPlaylistDialog());
+    if (mounted) _refocus(_addFocus);
+  }
+
+  Future<void> _removePlaylist(Playlist playlist) async {
+    final label = playlist.name.trim().isNotEmpty ? playlist.name.trim() : playlist.url;
+    final ok = await _confirm(
+      'Remove playlist?',
+      '"$label" will be removed and its channels will disappear.',
+      'Remove',
+    );
+    if (!ok || !mounted) return;
+    unawaited(AppScope.read(context).removePlaylist(playlist));
+    _refocus(_addFocus);
+  }
+
+  Future<void> _clearRecent() async {
+    final ok = await _confirm('Clear recent channels?', 'Your recent channels list will be cleared.', 'Clear');
+    if (!ok || !mounted) return;
+    AppScope.read(context).clearRecent();
+    _refocus(_clearRecentFocus);
+  }
+
+  Future<void> _clearFavourites() async {
+    final ok = await _confirm('Clear favourites?', 'All favourite channels will be removed.', 'Clear');
+    if (!ok || !mounted) return;
+    AppScope.read(context).clearFavourites();
+    _refocus(_clearFavouritesFocus);
+  }
+
+  static const _note = TextStyle(color: Tok.muted, fontSize: 15, height: 1.4);
+
+  /// A titled card.
+  Widget _section(int index, IconData icon, String title, List<Widget> children) => Entrance(
+    key: ValueKey(title),
+    index: index * 2,
+    enabled: _opening.elapsedMilliseconds < 500,
+    child: Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      decoration: BoxDecoration(color: Tok.surface.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(24)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 22, color: Tok.accent),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  title,
+                  style: const TextStyle(color: Tok.text, fontSize: 18, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...children,
+        ],
+      ),
+    ),
+  );
+
+  Widget _playlistRow(AppState state, Playlist playlist) {
+    final host = Uri.tryParse(playlist.url)?.host ?? '';
+    final name = playlist.name.trim().isNotEmpty ? playlist.name.trim() : (host.isNotEmpty ? host : playlist.url);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Tok.text, fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  playlist.url,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Tok.muted, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          PillButton(label: 'Remove', onTap: () => unawaited(_removePlaylist(playlist))),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final settings = state.settings;
+    final gutter = Tok.gutter(state.isTv);
+    return ListView(
+      scrollCacheExtent: const ScrollCacheExtent.pixels(1600),
+      padding: EdgeInsets.fromLTRB(gutter, state.isTv ? 20 : 16, gutter, 24 + MediaQuery.paddingOf(context).bottom),
+      children: [
+        const PageTitle('Settings'),
+        const SizedBox(height: 18),
+        if (state.jio != null)
+          _section(0, Icons.sim_card_outlined, 'JioTV', [
+            Text(
+              state.jioSignedIn
+                  ? 'You are signed in. JioTV channels are on Home and in Browse.'
+                  : 'Sign in with your Jio number to add JioTV channels.',
+              style: _note,
+            ),
+            const SizedBox(height: 14),
+            PillButton(
+              label: state.jioSignedIn ? 'Sign out of JioTV' : 'Sign in to JioTV',
+              icon: state.jioSignedIn ? Icons.logout_rounded : Icons.login_rounded,
+              primary: !state.jioSignedIn,
+              focusNode: _jioFocus,
+              onTap: () => unawaited(state.jioSignedIn ? _jioSignOut() : _jioSignIn()),
+            ),
+          ]),
+        _section(1, Icons.play_circle_outline_rounded, 'Playback', [
+          const Text(
+            'Default quality',
+            style: TextStyle(color: Tok.text, fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final q in Quality.values)
+                PillButton(label: q.label, selected: settings.quality == q, onTap: () => state.setQuality(q)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          _ToggleRow(
+            title: 'Resume last channel',
+            subtitle: 'Open the most recent channel when the app starts',
+            value: settings.resumeLast,
+            onChanged: state.setResumeLast,
+          ),
+        ]),
+        _section(2, Icons.satellite_alt_outlined, 'Sources', [
+          _ToggleRow(
+            title: 'Samsung TV Plus',
+            value: settings.samsungEnabled,
+            onChanged: (on) => unawaited(state.setSamsungEnabled(on)),
+          ),
+          _ToggleRow(
+            title: 'Free IPTV',
+            value: settings.iptvEnabled,
+            onChanged: (on) => unawaited(state.setIptvEnabled(on)),
+          ),
+          _ToggleRow(
+            title: 'Hide adult channels',
+            subtitle: 'Applies to Free IPTV',
+            value: settings.hideAdult,
+            onChanged: (on) => unawaited(state.setHideAdult(on)),
+          ),
+        ]),
+        _section(3, Icons.playlist_play_rounded, 'Playlists', [
+          if (settings.playlists.isEmpty)
+            const Text('No playlists yet.', style: _note)
+          else
+            for (final p in settings.playlists) _playlistRow(state, p),
+          const SizedBox(height: 12),
+          PillButton(
+            label: 'Add playlist',
+            icon: Icons.add_rounded,
+            focusNode: _addFocus,
+            onTap: () => unawaited(_openAddPlaylist()),
+          ),
+        ]),
+        _section(4, Icons.live_tv_rounded, 'Channels', [
+          for (final source in Source.values)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      source.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Tok.text, fontSize: 15),
+                    ),
+                  ),
+                  if (state.isLoading(source)) ...[const LiveBars(color: Tok.accent), const SizedBox(width: 8)],
+                  Text(_channelCount(state, source), style: const TextStyle(color: Tok.muted, fontSize: 14)),
+                ],
+              ),
+            ),
+          const SizedBox(height: 12),
+          PillButton(
+            label: state.loading ? 'Loading...' : 'Reload channels',
+            icon: Icons.refresh_rounded,
+            primary: true,
+            onTap: () {
+              if (!state.loading) unawaited(state.refresh(force: true));
+            },
+          ),
+          if (state.warnings.isNotEmpty) const SizedBox(height: 14),
+          for (final w in state.warnings)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Text(w, style: const TextStyle(color: Tok.muted, fontSize: 13)),
+            ),
+        ]),
+        _section(5, Icons.history_rounded, 'Recent channels and favourites', [
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              PillButton(
+                label: 'Clear recent channels',
+                focusNode: _clearRecentFocus,
+                onTap: () => unawaited(_clearRecent()),
+              ),
+              PillButton(
+                label: 'Clear favourites',
+                focusNode: _clearFavouritesFocus,
+                onTap: () => unawaited(_clearFavourites()),
+              ),
+            ],
+          ),
+        ]),
+      ],
+    );
+  }
+
+  static String _channelCount(AppState state, Source source) {
+    final n = state.catalog(source).channels.length;
+    return n == 1 ? '1 channel' : '$n channels';
+  }
+}
+
+class _ToggleRow extends StatelessWidget {
+  const _ToggleRow({required this.title, this.subtitle, required this.value, required this.onChanged});
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      label: title,
+      selected: value,
+      scale: 1.02,
+      glow: false,
+      onTap: () => onChanged(!value),
+      builder: (context, focused) => Container(
+        constraints: const BoxConstraints(minHeight: 56),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Tok.text, fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Tok.muted, fontSize: 13),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            AnimatedContainer(
+              duration: Motion.normal,
+              width: 52,
+              height: 32,
+              decoration: BoxDecoration(
+                color: value ? Tok.accent : Tok.surfaceHigh,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: AnimatedAlign(
+                duration: Motion.normal,
+                curve: Motion.spring,
+                alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: AnimatedContainer(
+                    duration: Motion.normal,
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(color: value ? Tok.onAccent : Tok.muted, shape: BoxShape.circle),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AddPlaylistDialog extends StatefulWidget {
+  const _AddPlaylistDialog();
+  @override
+  State<_AddPlaylistDialog> createState() => _AddPlaylistDialogState();
+}
+
+class _AddPlaylistDialogState extends State<_AddPlaylistDialog> {
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _urlController = TextEditingController();
+  late final FocusNode _nameFocus;
+  late final FocusNode _urlFocus;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameFocus = arrowAwareNode('playlist-name');
+    _urlFocus = arrowAwareNode('playlist-url');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !AppScope.read(context).isTv) _urlFocus.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _urlController.dispose();
+    _nameFocus.dispose();
+    _urlFocus.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final urlText = _urlController.text.trim();
+    final uri = Uri.tryParse(urlText);
+    final valid = uri != null && (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
+    if (!valid) {
+      setState(() => _error = 'Enter a valid http or https address.');
+      return;
+    }
+    final nameText = _nameController.text.trim();
+    final name = nameText.isNotEmpty ? nameText : uri.host;
+    unawaited(AppScope.read(context).addPlaylist(Playlist(name: name, url: urlText)));
+    Navigator.of(context).pop(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dialogWidth = (MediaQuery.sizeOf(context).width - 80).clamp(240.0, 420.0);
+    return AlertDialog(
+      title: const Text('Add playlist'),
+      content: SizedBox(
+        width: dialogWidth,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _nameController,
+              focusNode: _nameFocus,
+              textInputAction: TextInputAction.next,
+              style: const TextStyle(color: Tok.text, fontSize: 16),
+              cursorColor: Tok.accent,
+              decoration: fieldDecoration('Name (optional)'),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _urlController,
+              focusNode: _urlFocus,
+              keyboardType: TextInputType.url,
+              textInputAction: TextInputAction.done,
+              style: const TextStyle(color: Tok.text, fontSize: 16),
+              cursorColor: Tok.accent,
+              decoration: fieldDecoration('Playlist URL', hint: 'https://example.com/channels.m3u'),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: const TextStyle(color: Tok.live, fontSize: 14)),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        PillButton(label: 'Cancel', onTap: () => Navigator.of(context).pop(false)),
+        PillButton(label: 'Add playlist', primary: true, onTap: _submit),
+      ],
+    );
+  }
+}
