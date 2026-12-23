@@ -180,7 +180,11 @@ class _HomeScreenState extends State<HomeScreen> {
           Text(
             nowP == null
                 ? channel.source.label
-                : '${channel.name}  ·  ${_clock(nowP.startMs)}–${_clock(nowP.endMs)}  ·  ${timeLeft(nowP.endMs, nowMs)}',
+                : [
+                    channel.name,
+                    if (wide) '${_clock(nowP.startMs)}–${_clock(nowP.endMs)}',
+                    timeLeft(nowP.endMs, nowMs),
+                  ].join('  ·  '),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: Tok.text, fontSize: 15, height: 1.4, fontWeight: FontWeight.w500),
