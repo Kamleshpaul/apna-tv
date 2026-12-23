@@ -15,16 +15,10 @@ import 'pressable.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 import 'theme.dart';
+import 'wallpaper.dart';
 
 const _labels = ['Home', 'Browse', 'Search', 'Favourites', 'Settings'];
 const _icons = [
-  CupertinoIcons.house,
-  CupertinoIcons.square_grid_2x2,
-  CupertinoIcons.search,
-  CupertinoIcons.heart,
-  CupertinoIcons.gear_alt,
-];
-const _selectedIcons = [
   CupertinoIcons.house_fill,
   CupertinoIcons.square_grid_2x2_fill,
   CupertinoIcons.search,
@@ -282,9 +276,10 @@ class _ShellState extends State<Shell> {
             canRequestFocus: false,
             onKeyEvent: _onMenuKey,
             child: Glass(
-              shade: 0.55,
+              radius: Tok.capsule,
+              shade: 0.5,
               child: Padding(
-                padding: const EdgeInsets.all(6),
+                padding: const EdgeInsets.all(5),
                 child: SizedBox(
                   width: width * 5,
                   height: height,
@@ -297,8 +292,8 @@ class _ShellState extends State<Shell> {
                         left: _index * width,
                         width: width,
                         height: height,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(color: Tok.fill, borderRadius: BorderRadius.circular(Tok.radius)),
+                        child: const DecoratedBox(
+                          decoration: ShapeDecoration(color: Tok.fill, shape: StadiumBorder()),
                         ),
                       ),
                       Row(
@@ -312,6 +307,7 @@ class _ShellState extends State<Shell> {
                                 label: _labels[i],
                                 selected: i == _index,
                                 scale: 1,
+                                radius: Tok.capsule,
                                 glow: false,
                                 onTap: () => _goToIndex(i),
                                 builder: (context, focused) => _menuEntry(i, focused),
@@ -336,14 +332,14 @@ class _ShellState extends State<Shell> {
     return AnimatedContainer(
       duration: Motion.quick,
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: Colors.white.withValues(alpha: focused && !selected ? 0.2 : 0),
-        borderRadius: BorderRadius.circular(Tok.radius),
+        shape: const StadiumBorder(),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(selected ? _selectedIcons[i] : _icons[i], size: 19, color: color),
+          Icon(_icons[i], size: 19, color: color),
           const SizedBox(width: 7),
           Flexible(
             child: Text(
@@ -371,6 +367,7 @@ class _ShellState extends State<Shell> {
         extendBody: true, // lists scroll on under the floating bar
         body: Stack(
           children: [
+            const Positioned.fill(child: Wallpaper()),
             Positioned.fill(
               child: NotificationListener<ScrollUpdateNotification>(
                 onNotification: (n) {
@@ -388,15 +385,25 @@ class _ShellState extends State<Shell> {
                 right: 0,
                 top: 0,
                 height: tvMenuHeight,
-                child: ValueListenableBuilder(
-                  valueListenable: _scrolled,
-                  // Home's picture shows behind the menu, what scrolls up does not.
-                  builder: (context, scrolled, child) => AnimatedContainer(
-                    duration: Motion.normal,
-                    color: Tok.bg.withValues(alpha: scrolled ? 1 : 0),
-                    child: child,
-                  ),
-                  child: _menu(),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Home's picture shows behind the menu; what scrolls up goes behind the wallpaper.
+                    ValueListenableBuilder(
+                      valueListenable: _scrolled,
+                      builder: (context, scrolled, child) =>
+                          AnimatedOpacity(opacity: scrolled ? 1 : 0, duration: Motion.quick, child: child),
+                      child: ClipRect(
+                        child: OverflowBox(
+                          alignment: Alignment.topCenter,
+                          maxHeight: MediaQuery.sizeOf(context).height,
+                          minHeight: MediaQuery.sizeOf(context).height,
+                          child: const Wallpaper(),
+                        ),
+                      ),
+                    ),
+                    _menu(),
+                  ],
                 ),
               ),
           ],
@@ -470,11 +477,7 @@ class PhoneNav extends StatelessWidget {
                 scale: selected ? 1.12 : 1,
                 duration: Motion.normal,
                 curve: Motion.spring,
-                child: Icon(
-                  selected ? _selectedIcons[i] : _icons[i],
-                  size: 23,
-                  color: selected ? Tok.text : Colors.white.withValues(alpha: 0.75),
-                ),
+                child: Icon(_icons[i], size: 23, color: selected ? Tok.text : Colors.white.withValues(alpha: 0.75)),
               ),
               const SizedBox(height: 4),
               AnimatedDefaultTextStyle(
@@ -506,7 +509,8 @@ class PhoneNav extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 520),
           child: Glass(
             blur: true,
-            shade: 0.6,
+            radius: Tok.capsule,
+            shade: 0.25,
             child: SizedBox(
               height: 66,
               child: Padding(
@@ -523,9 +527,9 @@ class PhoneNav extends StatelessWidget {
                           widthFactor: 0.2,
                           child: Container(
                             height: 54,
-                            decoration: BoxDecoration(
+                            decoration: ShapeDecoration(
                               color: Colors.white.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(Tok.radius),
+                              shape: const StadiumBorder(),
                             ),
                           ),
                         ),

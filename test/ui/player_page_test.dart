@@ -12,6 +12,7 @@ import 'package:my_tv/core/store.dart';
 import 'package:my_tv/player/tv_player.dart';
 import 'package:my_tv/ui/motion.dart';
 import 'package:my_tv/ui/player_page.dart';
+import 'package:my_tv/ui/pressable.dart';
 import 'package:my_tv/ui/theme.dart';
 
 /// Records every call and lets tests drive the reported state freely.
@@ -804,12 +805,12 @@ void main() {
     await tapKey(tester, const ValueKey('fit-fill-button'));
     await tester.pump();
     expect(fake.fills, [true]);
-    expect(find.text('Fill'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is PillButton && w.label == 'Fill'), findsOneWidget);
 
     await tapKey(tester, const ValueKey('favourite-button'));
     await tester.pump();
     expect(state.isFavourite('a'), isTrue);
-    expect(find.text('Favourited'), findsWidgets);
+    expect(find.byWidgetPredicate((w) => w is PillButton && w.label == 'Favourited'), findsOneWidget);
     await finish(tester);
   });
 

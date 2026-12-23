@@ -23,26 +23,22 @@ FocusNode arrowAwareNode(String label) {
 }
 
 /// The look shared by the app's text fields.
-InputDecoration fieldDecoration(String? label, {String? hint}) =>
-    InputDecoration(
-      labelText: label,
-      labelStyle: const TextStyle(color: Tok.muted),
-      hintText: hint,
-      hintStyle: const TextStyle(color: Tok.muted),
-      filled: true,
-      fillColor: Colors.white.withValues(alpha: 0.1),
-      constraints: const BoxConstraints(minHeight: 52),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(Tok.radius),
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(Tok.radius),
-        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.24)),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(Tok.radius),
-        borderSide: const BorderSide(color: Colors.white, width: 2),
-      ),
-    );
+InputDecoration fieldDecoration(String? label, {String? hint}) => InputDecoration(
+  labelText: label,
+  labelStyle: const TextStyle(color: Tok.muted),
+  hintText: hint,
+  hintStyle: const TextStyle(color: Tok.muted),
+  filled: true,
+  fillColor: Colors.white.withValues(alpha: 0.1),
+  constraints: const BoxConstraints(minHeight: 52),
+  contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+  border: OutlineInputBorder(borderRadius: BorderRadius.circular(26), borderSide: BorderSide.none),
+  enabledBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(26),
+    borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+  ),
+  focusedBorder: OutlineInputBorder(
+    borderRadius: BorderRadius.circular(26),
+    borderSide: const BorderSide(color: Colors.white, width: 2),
+  ),
+);

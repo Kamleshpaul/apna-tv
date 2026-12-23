@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -616,7 +615,7 @@ void main() {
       );
       expect(find.text('Samsung TV Plus', skipOffstage: false), findsWidgets);
       expect(find.text('Free IPTV', skipOffstage: false), findsWidgets);
-      expect(find.text('Add to favourites'), findsOneWidget);
+      expect(find.byWidgetPredicate((w) => w is PillButton && w.label == 'Add to favourites'), findsOneWidget);
 
       await _tapText(tester, 'See all');
       await tester.pump(const Duration(milliseconds: 400));
@@ -891,29 +890,23 @@ void main() {
     );
     expect(tester.takeException(), isNull);
 
-    Future<void> tapRail(List<IconData> icons, String reason) async {
-      for (final icon in icons) {
-        final f = find.byIcon(icon);
-        if (f.hitTestable().evaluate().isNotEmpty) {
-          await tester.tap(f.first);
-          break;
-        }
-      }
+    Future<void> tapRail(String label) async {
+      await tester.tap(find.byWidgetPredicate((w) => w is Pressable && w.label == label));
       await tester.pump(const Duration(milliseconds: 400));
-      expect(tester.takeException(), isNull, reason: reason);
+      expect(tester.takeException(), isNull, reason: label);
     }
 
-    await tapRail([CupertinoIcons.square_grid_2x2], 'browse');
-    await tapRail([CupertinoIcons.search], 'search');
+    await tapRail('Browse');
+    await tapRail('Search');
     await tester.enterText(find.byType(TextField), 'news');
     await tester.pump(const Duration(milliseconds: 350));
     expect(tester.takeException(), isNull, reason: 'search results');
-    await tapRail([CupertinoIcons.heart, CupertinoIcons.heart_fill], 'favourites');
-    await tapRail([CupertinoIcons.gear_alt, CupertinoIcons.gear_alt_fill], 'settings');
+    await tapRail('Favourites');
+    await tapRail('Settings');
     for (var i = 0; i < 6; i++) {
       await _dragSettingsUp(tester);
       expect(tester.takeException(), isNull, reason: 'tv settings scroll $i');
     }
-    await tapRail([CupertinoIcons.house, CupertinoIcons.house_fill], 'home again');
+    await tapRail('Home');
   });
 }

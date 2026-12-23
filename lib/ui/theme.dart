@@ -8,19 +8,29 @@ abstract final class Tok {
   static const surface = Color(0xFF141417);
   static const surfaceHigh = Color(0xFF26262B);
   static const text = Color(0xFFF4F6F6);
-  static const muted = Color(0xFFAEB1B8);
-  static const hairline = Color(0xFF26262A);
+  static const muted = Color(0xB8EBEBF5);
+  static const hairline = Color(0x1FFFFFFF);
   static const accent = Color(0xFFF6B546);
   static const onAccent = Color(0xFF1C1200);
   static const live = Color(0xFFFF5A5F);
-  /// Buttons and whatever else can be chosen.
-  static const radius = 8.0;
+  static const on = Color(0xFF30D158);
 
-  /// Sheets of glass and dialogs, which hold buttons 6 from their edge.
-  static const panelRadius = 14.0;
+  /// Buttons are round at both ends.
+  static const capsule = 100.0;
 
-  /// Pictures have nearly square corners, like a screen.
-  static const pictureRadius = 4.0;
+  /// Lines of a list that can be chosen.
+  static const radius = 16.0;
+
+  /// Sheets of glass and dialogs.
+  static const panelRadius = 30.0;
+
+  /// Pictures are cut like the icons on a phone.
+  static const pictureRadius = 20.0;
+
+  /// The outline of everything: corners that flow into the sides instead of starting at a point.
+  static OutlinedBorder shape(double radius, {BorderSide side = BorderSide.none}) => radius >= 50
+      ? StadiumBorder(side: side)
+      : RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(radius), side: side);
 
   /// What is chosen or most important is white, with black on it.
   static const fill = Colors.white;
@@ -31,26 +41,22 @@ abstract final class Tok {
 }
 
 ThemeData appTheme() {
-  final scheme = ColorScheme.fromSeed(seedColor: Tok.accent, brightness: Brightness.dark).copyWith(
-    surface: Tok.bg,
-    onSurface: Tok.text,
-    primary: Tok.accent,
-    onPrimary: Tok.onAccent,
-  );
+  final scheme = ColorScheme.fromSeed(
+    seedColor: Tok.accent,
+    brightness: Brightness.dark,
+  ).copyWith(surface: Tok.bg, onSurface: Tok.text, primary: Tok.accent, onPrimary: Tok.onAccent);
   return ThemeData(
     colorScheme: scheme,
+    fontFamily: 'Inter',
     scaffoldBackgroundColor: Tok.bg,
     splashFactory: NoSplash.splashFactory,
     dialogTheme: DialogThemeData(
-      backgroundColor: const Color(0xF21C1C21),
+      backgroundColor: const Color(0xF0222228),
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Tok.panelRadius),
-        side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-      ),
+      shape: Tok.shape(Tok.panelRadius, side: BorderSide(color: Colors.white.withValues(alpha: 0.22))),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: Tok.surface,
+      backgroundColor: Color(0xF0222228),
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(Tok.panelRadius))),
     ),
@@ -58,7 +64,7 @@ ThemeData appTheme() {
       behavior: SnackBarBehavior.floating,
       backgroundColor: Tok.surfaceHigh,
       contentTextStyle: const TextStyle(color: Tok.text, fontSize: 14),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Tok.radius)),
+      shape: const StadiumBorder(),
     ),
   );
 }

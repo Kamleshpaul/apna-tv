@@ -7,6 +7,7 @@ import '../core/app_state.dart';
 import '../core/models.dart';
 import '../jio/jio_client.dart';
 import 'form_field.dart';
+import 'glass.dart';
 import 'jio_sign_in.dart';
 import 'motion.dart';
 import 'pressable.dart';
@@ -111,37 +112,49 @@ class _SettingsPageState extends State<SettingsPage> {
 
   static const _note = TextStyle(color: Tok.muted, fontSize: 15, height: 1.4);
 
-  /// A heading with what belongs to it, parted from the section before by a line.
-  Widget _section(int index, String title, List<Widget> children) {
-    final heading = Text(
-      title,
-      style: const TextStyle(color: Tok.text, fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4),
-    );
-    final body = Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
-    return Entrance(
-      key: ValueKey(title),
-      index: index * 2,
-      enabled: _opening.elapsedMilliseconds < 500,
-      child: Container(
-        decoration: const BoxDecoration(border: Border(top: BorderSide(color: Tok.hairline))),
-        padding: const EdgeInsets.symmetric(vertical: 24),
-        child: LayoutBuilder(
-          builder: (context, box) => box.maxWidth < 640
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [heading, const SizedBox(height: 10), body],
-                )
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(width: 250, child: heading),
-                    Expanded(child: body),
-                  ],
-                ),
+  /// A sheet of glass with a sign and a name at the top.
+  Widget _section(int index, IconData icon, String title, List<Widget> children) => Entrance(
+    key: ValueKey(title),
+    index: index * 2,
+    enabled: _opening.elapsedMilliseconds < 500,
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Glass(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), shape: BoxShape.circle),
+                    child: Icon(icon, size: 20, color: Colors.white),
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        color: Tok.text,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              ...children,
+            ],
+          ),
         ),
       ),
-    );
-  }
+    ),
+  );
 
   Widget _playlistRow(AppState state, Playlist playlist) {
     final host = Uri.tryParse(playlist.url)?.host ?? '';
@@ -190,7 +203,7 @@ class _SettingsPageState extends State<SettingsPage> {
         const PageTitle('Settings'),
         const SizedBox(height: 18),
         if (state.jio != null)
-          _section(0, 'JioTV', [
+          _section(0, CupertinoIcons.device_phone_portrait, 'JioTV', [
             Text(
               state.jioSignedIn
                   ? 'You are signed in. JioTV channels are on Home and in Browse.'
@@ -206,7 +219,7 @@ class _SettingsPageState extends State<SettingsPage> {
               onTap: () => unawaited(state.jioSignedIn ? _jioSignOut() : _jioSignIn()),
             ),
           ]),
-        _section(1, 'Playback', [
+        _section(1, CupertinoIcons.play_fill, 'Playback', [
           const Text(
             'Default quality',
             style: TextStyle(color: Tok.text, fontSize: 16, fontWeight: FontWeight.w600),
@@ -228,7 +241,7 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: state.setResumeLast,
           ),
         ]),
-        _section(2, 'Sources', [
+        _section(2, CupertinoIcons.antenna_radiowaves_left_right, 'Sources', [
           _ToggleRow(
             title: 'Samsung TV Plus',
             value: settings.samsungEnabled,
@@ -246,7 +259,7 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: (on) => unawaited(state.setHideAdult(on)),
           ),
         ]),
-        _section(3, 'Playlists', [
+        _section(3, CupertinoIcons.music_note_list, 'Playlists', [
           if (settings.playlists.isEmpty)
             const Text('No playlists yet.', style: _note)
           else
@@ -259,7 +272,7 @@ class _SettingsPageState extends State<SettingsPage> {
             onTap: () => unawaited(_openAddPlaylist()),
           ),
         ]),
-        _section(4, 'Channels', [
+        _section(4, CupertinoIcons.tv_fill, 'Channels', [
           for (final source in Source.values)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
@@ -294,7 +307,7 @@ class _SettingsPageState extends State<SettingsPage> {
               child: Text(w, style: const TextStyle(color: Tok.muted, fontSize: 13)),
             ),
         ]),
-        _section(5, 'Recent channels and favourites', [
+        _section(5, CupertinoIcons.clock_fill, 'Recent channels and favourites', [
           Wrap(
             spacing: 10,
             runSpacing: 10,
@@ -368,10 +381,10 @@ class _ToggleRow extends StatelessWidget {
             const SizedBox(width: 12),
             AnimatedContainer(
               duration: Motion.normal,
-              width: 52,
-              height: 32,
+              width: 64,
+              height: 30,
               decoration: BoxDecoration(
-                color: value ? Tok.accent : Colors.white.withValues(alpha: 0.16),
+                color: value ? Tok.on : Colors.white.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: AnimatedAlign(
@@ -382,9 +395,9 @@ class _ToggleRow extends StatelessWidget {
                   padding: const EdgeInsets.all(3),
                   child: AnimatedContainer(
                     duration: Motion.normal,
-                    width: 26,
-                    height: 26,
-                    decoration: BoxDecoration(color: value ? Colors.white : Tok.muted, shape: BoxShape.circle),
+                    width: 38,
+                    height: 24,
+                    decoration: const ShapeDecoration(color: Colors.white, shape: StadiumBorder()),
                   ),
                 ),
               ),

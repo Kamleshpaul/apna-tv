@@ -865,7 +865,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   Text(
                     'Channel $_digitBuffer',
                     key: const ValueKey('channel-number-chip'),
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Tok.text),
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Tok.text),
                   ),
                 ),
               if (_notice != null)
@@ -897,10 +897,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
           scaleFrom: 0.85,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-            decoration: BoxDecoration(
-              color: const Color(0xD91C1C21),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-              borderRadius: BorderRadius.circular(Tok.panelRadius),
+            decoration: ShapeDecoration(
+              color: const Color(0xD9222228),
+              shape: Tok.shape(Tok.panelRadius, side: BorderSide(color: Colors.white.withValues(alpha: 0.25))),
             ),
             child: child,
           ),
@@ -917,9 +916,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         : null,
   );
 
-  static Widget _logo(Channel channel) => ClipRRect(
-    borderRadius: BorderRadius.circular(Tok.pictureRadius),
-    child: LogoPlate(channel),
+  static Widget _logo(Channel channel) => Cut(
+    radius: 16,
+    child: ColoredBox(color: Colors.black.withValues(alpha: 0.45), child: LogoPlate(channel)),
   );
 
   Widget _tuning(Channel channel, double gutter) {
@@ -938,12 +937,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               opacity: t.drive(CurveTween(curve: const Interval(0, 0.6))),
               child: ScaleTransition(scale: Tween(begin: 0.6, end: 1.0).animate(t), child: child),
             ),
-            child: SizedBox(
-              key: ValueKey(channel.id),
-              width: size * 0.44,
-              height: size * 0.3,
-              child: _logo(channel),
-            ),
+            child: SizedBox(key: ValueKey(channel.id), width: size * 0.44, height: size * 0.3, child: _logo(channel)),
           ),
         ),
       ),
@@ -974,7 +968,11 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                 builder: (context, focused) => Container(
                   width: 48,
                   height: 48,
-                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), shape: BoxShape.circle),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.3),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+                  ),
                   child: const Icon(CupertinoIcons.chevron_back, color: Tok.text, size: 22),
                 ),
               ),
@@ -996,7 +994,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       top: false,
       minimum: EdgeInsets.fromLTRB(_isTv ? gutter : 12, 0, _isTv ? gutter : 12, _isTv ? 28 : 12),
       child: Glass(
-        shade: 0.58, // readable above any picture
+        radius: 36,
+        shade: 0.5, // readable above any picture
         child: Padding(
           padding: EdgeInsets.all(_isTv ? 22 : 16),
           child: Column(
@@ -1032,6 +1031,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       key: const ValueKey('play-pause-button'),
                       focusNode: _playPauseFocus,
                       label: playing ? 'Pause' : 'Play',
+                      round: true,
                       icon: playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
                       primary: true,
                       onTap: _togglePlayPause,
@@ -1040,6 +1040,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       key: const ValueKey('favourite-button'),
                       focusNode: _favouriteFocus,
                       label: favourite ? 'Favourited' : 'Favourite',
+                      round: true,
                       leading: (color) => Heart(filled: favourite, color: favourite ? Tok.live : color),
                       onTap: _toggleFavourite,
                     ),
@@ -1054,7 +1055,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       key: const ValueKey('fit-fill-button'),
                       focusNode: _fillFocus,
                       label: _fill ? 'Fill' : 'Fit',
-                      icon: _fill ? CupertinoIcons.arrow_down_right_arrow_up_left : CupertinoIcons.arrow_up_left_arrow_down_right,
+                      round: true,
+                      icon: _fill
+                          ? CupertinoIcons.arrow_down_right_arrow_up_left
+                          : CupertinoIcons.arrow_up_left_arrow_down_right,
                       onTap: _toggleFill,
                     ),
                     if (state.audioTracks.length > 1)
@@ -1062,6 +1066,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                         key: const ValueKey('audio-button'),
                         focusNode: _audioFocus,
                         label: 'Audio',
+                        round: true,
                         icon: CupertinoIcons.music_note,
                         onTap: () => _openList(_ListKind.audio),
                       ),
@@ -1070,6 +1075,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                         key: const ValueKey('captions-button'),
                         focusNode: _captionsFocus,
                         label: 'Captions',
+                        round: true,
                         icon: CupertinoIcons.captions_bubble,
                         selected: state.captionsOn,
                         onTap: _toggleCaptions,
@@ -1110,11 +1116,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       children: [
         Row(
           children: [
-            SizedBox(
-              width: _isTv ? 100 : 78,
-              height: _isTv ? 56 : 44,
-              child: _logo(channel),
-            ),
+            SizedBox(width: _isTv ? 100 : 78, height: _isTv ? 56 : 44, child: _logo(channel)),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -1128,7 +1130,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                     style: TextStyle(
                       fontSize: _isTv ? 26 : 20,
                       height: 1.2,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       letterSpacing: -0.3,
                       color: Tok.text,
                     ),
@@ -1182,10 +1184,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
           child: Container(
             constraints: const BoxConstraints(maxWidth: 480),
             padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: const Color(0xEB1C1C21),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-              borderRadius: BorderRadius.circular(Tok.panelRadius),
+            decoration: ShapeDecoration(
+              color: const Color(0xEB222228),
+              shape: Tok.shape(Tok.panelRadius, side: BorderSide(color: Colors.white.withValues(alpha: 0.25))),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1258,10 +1259,9 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   scaleFrom: 0.92,
                   child: Container(
                     padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xEB1C1C21),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-                      borderRadius: BorderRadius.circular(Tok.panelRadius),
+                    decoration: ShapeDecoration(
+                      color: const Color(0xEB222228),
+                      shape: Tok.shape(Tok.panelRadius, side: BorderSide(color: Colors.white.withValues(alpha: 0.25))),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,

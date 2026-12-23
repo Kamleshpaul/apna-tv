@@ -74,20 +74,20 @@ void main() {
     expect(taps, 1);
   });
 
-  test('a logo keeps its own background; others stand on dark, or on paper when they are dark', () {
+  test('a logo keeps its own background; others stand on glass, or on paper when they are dark', () {
     // Two by two pixels.
     List<int> logo(List<int> ink, {bool solid = false}) => [
       ...ink, ...ink, ...ink, //
       ...solid ? ink : [0, 0, 0, 0],
     ];
     expect(groundOf(logo([200, 20, 30, 255], solid: true), 2), (color: const Color(0xFFC8141E), own: true));
-    final onDark = groundOf(logo([255, 255, 255, 255]), 2);
-    expect(groundOf(logo([200, 20, 30, 255]), 2), onDark);
+    final onGlass = groundOf(logo([255, 255, 255, 255]), 2);
+    expect(groundOf(logo([200, 20, 30, 255]), 2), onGlass);
     final onPaper = groundOf(logo([10, 10, 30, 255]), 2);
-    expect((onDark.own, onPaper.own), (false, false));
+    expect((onGlass.own, onPaper.own), (false, false));
     expect(onPaper.color.computeLuminance(), greaterThan(0.8));
-    expect(onDark.color.computeLuminance(), lessThan(0.05));
-    expect(groundOf(List.filled(16, 0), 2), onDark, reason: 'an empty picture');
+    expect(onGlass.color.a, lessThan(0.2), reason: 'clear glass');
+    expect(groundOf(List.filled(16, 0), 2), onGlass, reason: 'an empty picture');
   });
 
   testWidgets('a hidden Reveal keeps its widget until it has faded, and takes no taps', (tester) async {

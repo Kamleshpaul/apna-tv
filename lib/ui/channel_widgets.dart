@@ -2,14 +2,17 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageByteFormat;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
 import '../core/models.dart';
+import 'glass.dart';
 import 'motion.dart';
 import 'player_page.dart';
 import 'pressable.dart';
 import 'theme.dart';
+import 'wallpaper.dart';
 
 /// Opens the full-screen player, growing out of the widget [context] belongs to when that is a
 /// tile. Channel up/down moves through [list].
@@ -19,17 +22,24 @@ Future<void> openPlayer(BuildContext context, Channel channel, List<Channel> lis
   if (context.findRenderObject() case final RenderBox box when box.hasSize && box.size.height < 400) {
     from = box.localToGlobal(Offset.zero, ancestor: navigator.context.findRenderObject()) & box.size;
   }
-  return navigator.push(GrowRoute<void>(from: from, builder: (_) => PlayerPage(channel: channel, list: list)));
+  return navigator.push(
+    GrowRoute<void>(
+      from: from,
+      builder: (_) => PlayerPage(channel: channel, list: list),
+    ),
+  );
 }
 
 void toggleFavouriteWithNotice(BuildContext context, Channel c) {
   final added = AppScope.read(context).toggleFavourite(c);
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      duration: const Duration(seconds: 2),
-      content: Text(added ? '${c.name} added to favourites' : '${c.name} removed from favourites'),
-    ));
+    ..showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 2),
+        content: Text(added ? '${c.name} added to favourites' : '${c.name} removed from favourites'),
+      ),
+    );
 }
 
 /// `12 min left`, for something that ends at [endMs].
@@ -44,11 +54,11 @@ String timeLeft(int endMs, int nowMs) {
 /// edges to keep clear of.
 typedef LogoGround = ({Color color, bool own});
 
-const _dark = Color(0xFF1B1B1E);
+const _clear = Color(0x1FFFFFFF);
 const _paper = Color(0xFFF2F0EB);
 
 /// Looks at the pixels of a logo that is [width] wide. One with a background of its own continues
-/// in that colour. The others were drawn for a dark screen, unless they are dark themselves.
+/// in that colour. The others were drawn for a dark screen and stand on clear glass, unless they are dark themselves.
 LogoGround groundOf(List<int> rgba, int width) {
   final height = rgba.length ~/ 4 ~/ width;
   final corners = [
@@ -65,13 +75,16 @@ LogoGround groundOf(List<int> rgba, int width) {
     light += alpha * (rgba[i] * 0.3 + rgba[i + 1] * 0.59 + rgba[i + 2] * 0.11) / 255;
     seen += alpha;
   }
-  return (color: seen > 0 && light / seen < 0.22 ? _paper : _dark, own: false);
+  return (color: seen > 0 && light / seen < 0.22 ? _paper : _clear, own: false);
 }
 
 /// A channel's logo on a flat ground that fills the whole space; without a logo, its name.
 class LogoPlate extends StatefulWidget {
-  const LogoPlate(this.channel, {super.key});
+  const LogoPlate(this.channel, {super.key, this.foot = 0});
   final Channel channel;
+
+  /// Height at the bottom that something else covers.
+  final double foot;
 
   @override
   State<LogoPlate> createState() => _LogoPlateState();
@@ -112,7 +125,7 @@ class _LogoPlateState extends State<LogoPlate> {
       final data = await info.image.toByteData(format: ImageByteFormat.rawStraightRgba);
       if (data != null) _grounds[url] = groundOf(data.buffer.asUint8List(), width);
     } catch (_) {
-      return; // stays on the dark ground
+      return; // stays on glass
     } finally {
       info.dispose();
     }
@@ -127,7 +140,7 @@ class _LogoPlateState extends State<LogoPlate> {
 
   @override
   Widget build(BuildContext context) {
-    final ground = _grounds[_url] ?? (color: _dark, own: false);
+    final ground = _grounds[_url] ?? (color: _clear, own: false);
     final size = ground.own ? 1.0 : 0.68;
     // The rest of the name is next to the picture.
     final name = Center(
@@ -135,7 +148,7 @@ class _LogoPlateState extends State<LogoPlate> {
         widget.channel.name.trim().split(RegExp(r'\s+')).first,
         maxLines: 1,
         softWrap: false,
-        style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -0.8, color: Tok.muted),
+        style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -1, color: Tok.muted),
       ),
     );
     final fallback = FittedBox(fit: BoxFit.scaleDown, child: name);
@@ -145,9 +158,10 @@ class _LogoPlateState extends State<LogoPlate> {
         color: ground.color,
         // A black plate would have no edge on a black page.
         foregroundDecoration: BoxDecoration(
-          border: ground.color.computeLuminance() < 0.004 ? Border.all(color: Tok.hairline) : null,
+          border: ground.own && ground.color.computeLuminance() < 0.004 ? Border.all(color: Tok.hairline) : null,
         ),
         alignment: Alignment.center,
+        padding: EdgeInsets.only(bottom: widget.foot),
         child: FractionallySizedBox(
           widthFactor: size,
           heightFactor: size,
@@ -169,7 +183,14 @@ class _LogoPlateState extends State<LogoPlate> {
 
 /// The picture of what's on now, filling the space, or the channel's logo when there is none.
 class ShowPicture extends StatelessWidget {
-  const ShowPicture(this.channel, {super.key, this.upright = false, this.sharp = false, this.align = Alignment.center});
+  const ShowPicture(
+    this.channel, {
+    super.key,
+    this.upright = false,
+    this.sharp = false,
+    this.align = Alignment.center,
+    this.foot = 0,
+  });
   final Channel channel;
 
   /// Prefer the poster to the wide photo.
@@ -179,42 +200,49 @@ class ShowPicture extends StatelessWidget {
   final bool sharp;
   final Alignment align;
 
+  /// See [LogoPlate.foot].
+  final double foot;
+
   @override
   Widget build(BuildContext context) {
     final now = channel.nowAt(DateTime.now().millisecondsSinceEpoch);
-    final choice = [if (now != null) ...upright ? [now.poster, now.photo] : [now.photo, now.poster]];
+    final choice = [
+      if (now != null) ...upright ? [now.poster, now.photo] : [now.photo, now.poster],
+    ];
     final url = choice.firstWhere((u) => u.startsWith('http'), orElse: () => '');
-    if (url.isEmpty) return LogoPlate(channel);
+    if (url.isEmpty) return LogoPlate(channel, foot: foot);
     return CachedNetworkImage(
       imageUrl: url,
       fit: BoxFit.cover,
       alignment: align,
       memCacheWidth: sharp ? 1280 : (upright ? 420 : 640),
       fadeInDuration: Motion.normal,
-      placeholder: (_, _) => const ColoredBox(color: Tok.surface),
-      errorWidget: (_, _, _) => LogoPlate(channel),
+      placeholder: (_, _) => const ColoredBox(color: _clear),
+      errorWidget: (_, _, _) => LogoPlate(channel, foot: foot),
     );
   }
 }
 
-/// A [ShowPicture] with a white frame while the remote is on it.
-class _Framed extends StatelessWidget {
-  const _Framed(this.channel, {required this.focused, this.upright = false});
-  final Channel channel;
+/// Cuts [child] like an icon and gives it an edge of light; a white frame while the remote is on it.
+class Cut extends StatelessWidget {
+  const Cut({super.key, required this.child, this.focused = false, this.radius = Tok.pictureRadius});
+  final Widget child;
   final bool focused;
-  final bool upright;
+  final double radius;
 
   @override
   Widget build(BuildContext context) => AnimatedContainer(
     duration: Motion.quick,
-    foregroundDecoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(Tok.pictureRadius),
-      border: Border.all(color: Colors.white.withValues(alpha: focused ? 1 : 0), width: 3),
+    foregroundDecoration: ShapeDecoration(
+      shape: Tok.shape(
+        radius,
+        side: BorderSide(
+          color: Colors.white.withValues(alpha: focused ? 1 : 0.2),
+          width: focused ? 3 : 1,
+        ),
+      ),
     ),
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(Tok.pictureRadius),
-      child: ShowPicture(channel, upright: upright),
-    ),
+    child: ClipRSuperellipse(borderRadius: BorderRadius.circular(radius), child: child),
   );
 }
 
@@ -236,16 +264,22 @@ class _Caption extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         line(now?.title ?? channel.name, TextStyle(fontSize: size, height: 1.3, fontWeight: FontWeight.w600)),
-        Row(
-          children: [
-            if (AppScope.of(context).isFavourite(channel.id)) ...[
-              Heart(filled: true, size: size - 2, showEmpty: false),
-              const SizedBox(width: 4),
+        LayoutBuilder(
+          builder: (context, box) => Row(
+            children: [
+              if (AppScope.of(context).isFavourite(channel.id)) ...[
+                Heart(filled: true, size: size - 2, showEmpty: false),
+                const SizedBox(width: 4),
+              ],
+              Flexible(child: line(now == null ? channel.group : channel.name, small)),
+              if (now != null && withTime)
+                // The name gives way first, but not all of it.
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth * 0.66),
+                  child: line('  ·  ${timeLeft(now.endMs, nowMs)}', small),
+                ),
             ],
-            Flexible(flex: 3, child: line(now == null ? channel.group : channel.name, small)),
-            if (now != null && withTime)
-              Flexible(flex: 2, child: line('  ·  ${timeLeft(now.endMs, nowMs)}', small)),
-          ],
+          ),
         ),
       ],
     );
@@ -276,28 +310,63 @@ class ChannelCard extends StatelessWidget {
 
   /// Height for a card of [width], at the user's text size.
   static double heightFor(BuildContext context, double width, CardShape shape) =>
-      width / shape.ratio + 10 + MediaQuery.textScalerOf(context).scale(42);
+      width / shape.ratio + (shape == CardShape.wide ? 0 : 10 + MediaQuery.textScalerOf(context).scale(42));
 
   @override
   Widget build(BuildContext context) => Pressable(
     scale: 1.06,
+    onFocus: () => wallpaperOf(channel),
     glow: false,
     frame: false,
     onTap: () => openPlayer(context, channel, list),
     onLongPress: () => toggleFavouriteWithNotice(context, channel),
-    builder: (context, focused) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    builder: (context, focused) => shape == CardShape.wide
+        ? _wide(context, focused)
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: shape.ratio,
+                child: Cut(
+                  focused: focused,
+                  child: ShowPicture(channel, upright: shape == CardShape.poster),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: OverflowBox(alignment: Alignment.topLeft, maxHeight: double.infinity, child: _Caption(channel)),
+              ),
+            ],
+          ),
+  );
+
+  /// The picture with its text on a strip of glass, like a player.
+  Widget _wide(BuildContext context, bool focused) => Cut(
+    focused: focused,
+    radius: 26,
+    child: Stack(
+      fit: StackFit.expand,
       children: [
-        AspectRatio(
-          aspectRatio: shape.ratio,
-          child: _Framed(channel, focused: focused, upright: shape == CardShape.poster),
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: OverflowBox(
-            alignment: Alignment.topLeft,
-            maxHeight: double.infinity,
-            child: _Caption(channel, withTime: shape == CardShape.wide),
+        ShowPicture(channel, foot: 62),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Glass(
+              radius: 18,
+              blur: !AppScope.of(context).isTv,
+              shade: AppScope.of(context).isTv ? 0.6 : 0.3,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 7, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(child: _Caption(channel, withTime: true)),
+                    const SizedBox(width: 8),
+                    const PlayDot(),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ],
@@ -305,7 +374,23 @@ class ChannelCard extends StatelessWidget {
   );
 }
 
-/// A channel as a line in a programme guide.
+/// The round play sign on whatever starts a channel.
+class PlayDot extends StatelessWidget {
+  const PlayDot({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 34,
+    height: 34,
+    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), shape: BoxShape.circle),
+    child: const Padding(
+      padding: EdgeInsets.only(left: 2),
+      child: Icon(CupertinoIcons.play_fill, size: 15, color: Colors.white),
+    ),
+  );
+}
+
+/// A channel as a line in a list on glass.
 class ChannelRow extends StatelessWidget {
   const ChannelRow({super.key, required this.channel, required this.list, this.line = true});
   final Channel channel;
@@ -314,24 +399,33 @@ class ChannelRow extends StatelessWidget {
   /// Draws a hairline below, to part it from the next.
   final bool line;
 
-  static double heightFor(BuildContext context) => math.max(64, MediaQuery.textScalerOf(context).scale(44)) + 21;
+  static double heightFor(BuildContext context) => math.max(58, MediaQuery.textScalerOf(context).scale(44)) + 20;
 
   @override
   Widget build(BuildContext context) => Pressable(
     scale: 1,
     glow: false,
-    radius: Tok.pictureRadius,
+    radius: Tok.radius,
+    onFocus: () => wallpaperOf(channel),
     onTap: () => openPlayer(context, channel, list),
     onLongPress: () => toggleFavouriteWithNotice(context, channel),
     builder: (context, focused) => Row(
       children: [
-        SizedBox(width: 96, height: 64, child: _Framed(channel, focused: false)),
-        const SizedBox(width: 14),
+        SizedBox.square(dimension: 58, child: Cut(radius: 15, child: ShowPicture(channel, upright: true))),
+        const SizedBox(width: 13),
         Expanded(
           child: Container(
-            alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(border: line ? const Border(bottom: BorderSide(color: Tok.hairline)) : null),
-            child: _Caption(channel, withTime: true, size: 15),
+            height: double.infinity,
+            decoration: BoxDecoration(
+              border: line ? const Border(bottom: BorderSide(color: Tok.hairline)) : null,
+            ),
+            child: Row(
+              children: [
+                Expanded(child: _Caption(channel, withTime: true, size: 15)),
+                const SizedBox(width: 10),
+                const PlayDot(),
+              ],
+            ),
           ),
         ),
       ],
@@ -348,7 +442,10 @@ class _CardBones extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      AspectRatio(aspectRatio: shape.ratio, child: const Bone(radius: Tok.pictureRadius)),
+      AspectRatio(
+        aspectRatio: shape.ratio,
+        child: const Bone(radius: Tok.pictureRadius),
+      ),
       const SizedBox(height: 11),
       const Bone(width: 96, height: 11, radius: 3),
       const SizedBox(height: 7),
@@ -414,38 +511,46 @@ class _ChannelGridState extends State<ChannelGrid> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-    final padding = widget.padding;
-    final channels = widget.channels;
-    final isTv = AppScope.read(context).isTv;
-    final rows = !_posters && !isTv;
-    final shape = _posters ? CardShape.poster : CardShape.square;
-    final gap = rows ? 24.0 : 12.0;
-    final width = box.maxWidth - padding.horizontal;
-    final target = rows ? 320.0 : (isTv ? 112.0 : 104.0);
-    final columns = ((width + gap) ~/ (target + gap)).clamp(1, 8);
-    final cardWidth = (width - gap * (columns - 1)) / columns;
-    final grid = GridView.builder(
-      padding: padding,
-      physics: channels == null ? const NeverScrollableScrollPhysics() : null,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: columns,
-        crossAxisSpacing: gap,
-        mainAxisSpacing: rows ? 0 : 16,
-        mainAxisExtent: rows ? ChannelRow.heightFor(context) : ChannelCard.heightFor(context, cardWidth, shape),
-      ),
-      itemCount: channels?.length ?? columns * 5,
-      itemBuilder: (_, i) => channels == null
-          ? _CardBones(shape)
-          : Entrance(
-              key: ValueKey(channels[i].id),
-              index: i ~/ columns + i % columns,
-              enabled: _since.elapsedMilliseconds < 400,
-              child: rows
-                  ? ChannelRow(channel: channels[i], list: channels)
-                  : ChannelCard(channel: channels[i], list: channels, shape: shape),
-            ),
-    );
-    return channels == null ? Shimmer(child: grid) : grid;
-  });
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final padding = widget.padding;
+      final channels = widget.channels;
+      final isTv = AppScope.read(context).isTv;
+      final rows = !_posters && !isTv;
+      final shape = _posters ? CardShape.poster : CardShape.square;
+      const gap = 12.0;
+      final width = box.maxWidth - padding.horizontal;
+      final target = rows ? 320.0 : (isTv ? 112.0 : 104.0);
+      final columns = ((width + gap) ~/ (target + gap)).clamp(1, 8);
+      final cardWidth = (width - gap * (columns - 1)) / columns;
+      final grid = GridView.builder(
+        padding: padding,
+        physics: channels == null ? const NeverScrollableScrollPhysics() : null,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          crossAxisSpacing: gap,
+          mainAxisSpacing: rows ? 10 : 16,
+          mainAxisExtent: rows ? ChannelRow.heightFor(context) + 4 : ChannelCard.heightFor(context, cardWidth, shape),
+        ),
+        itemCount: channels?.length ?? columns * 5,
+        itemBuilder: (_, i) => channels == null
+            ? _CardBones(shape)
+            : Entrance(
+                key: ValueKey(channels[i].id),
+                index: i ~/ columns + i % columns,
+                enabled: _since.elapsedMilliseconds < 400,
+                child: rows
+                    ? Glass(
+                        radius: 26,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: ChannelRow(channel: channels[i], list: channels, line: false),
+                        ),
+                      )
+                    : ChannelCard(channel: channels[i], list: channels, shape: shape),
+              ),
+      );
+      return channels == null ? Shimmer(child: grid) : grid;
+    },
+  );
 }

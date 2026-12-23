@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../core/app_state.dart';
 import '../core/models.dart';
 import 'channel_widgets.dart';
+import 'glass.dart';
 import 'motion.dart';
 import 'pressable.dart';
 import 'theme.dart';
@@ -308,24 +309,20 @@ class _BrowsePageState extends State<BrowsePage> {
       for (final s in Source.values)
         if ((counts[s] ?? 0) > 0) (s, s.label, counts[s]!),
     ];
-    return SizedBox(
-      height: 56,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        scrollCacheExtent: const ScrollCacheExtent.pixels(800),
-        padding: padding,
-        itemCount: options.length,
-        itemBuilder: (context, i) {
-          final (value, label, count) = options[i];
-          return Padding(
-            padding: EdgeInsets.only(right: i == options.length - 1 ? 0 : 8, top: 4, bottom: 4),
-            child: _Tab(
-              label: '$label (${_fmtCount(count)})',
-              selected: _source == value,
-              onTap: () => _setSource(value),
-            ),
-          );
-        },
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: padding,
+      child: Glass(
+        radius: Tok.capsule,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Row(
+            children: [
+              for (final (value, label, count) in options)
+                _Tab(label: '$label (${_fmtCount(count)})', selected: _source == value, onTap: () => _setSource(value)),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -358,7 +355,7 @@ class _BrowsePageState extends State<BrowsePage> {
     final options = <_Option>[_Option('', 'All categories', _catsCacheTotal), ...categories];
     return ListView.builder(
       scrollCacheExtent: const ScrollCacheExtent.pixels(800),
-      padding: EdgeInsets.zero,
+      padding: const EdgeInsets.all(8),
       itemCount: options.length,
       itemBuilder: (context, i) {
         final o = options[i];
@@ -374,7 +371,7 @@ class _BrowsePageState extends State<BrowsePage> {
               constraints: const BoxConstraints(minHeight: 52),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: focused ? 0.16 : 0),
+                color: Colors.white.withValues(alpha: focused ? 0.24 : (selected ? 0.12 : 0)),
                 borderRadius: BorderRadius.circular(Tok.radius),
               ),
               child: Row(
@@ -395,7 +392,7 @@ class _BrowsePageState extends State<BrowsePage> {
                   Text(_fmtCount(o.count), style: const TextStyle(color: Tok.muted, fontSize: 13)),
                   if (selected) ...[
                     const SizedBox(width: 6),
-                    const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Tok.accent),
+                    const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Tok.text),
                   ],
                 ],
               ),
@@ -471,7 +468,17 @@ class _BrowsePageState extends State<BrowsePage> {
                           style: TextStyle(color: Tok.muted, fontSize: 14, fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 10),
-                        Expanded(child: _categoryList(categories)),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 24),
+                            child: Glass(
+                              child: ClipRSuperellipse(
+                                borderRadius: BorderRadius.circular(Tok.panelRadius),
+                                child: _categoryList(categories),
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -491,6 +498,7 @@ class _BrowsePageState extends State<BrowsePage> {
         Padding(padding: EdgeInsets.fromLTRB(gutter, 16, gutter, 0), child: title),
         const SizedBox(height: 10),
         _sourceRow(state, EdgeInsets.symmetric(horizontal: gutter)),
+        const SizedBox(height: 6),
         _categoryChips(state, gutter, categories),
         if (showRegions) Padding(padding: EdgeInsets.fromLTRB(gutter, 2, gutter, 0), child: _regionButton(state)),
         const SizedBox(height: 8),
@@ -506,7 +514,7 @@ class _BrowsePageState extends State<BrowsePage> {
   }
 }
 
-/// A word to choose, underlined when it is chosen.
+/// One part of the row of sources; the chosen one is a lighter piece of glass.
 class _Tab extends StatelessWidget {
   const _Tab({required this.label, required this.selected, required this.onTap});
   final String label;
@@ -518,32 +526,26 @@ class _Tab extends StatelessWidget {
     label: label,
     selected: selected,
     scale: 1,
+    radius: Tok.capsule,
     glow: false,
-    frame: false,
     onTap: onTap,
-    builder: (context, focused) => Padding(
-      padding: const EdgeInsets.only(right: 18),
-      child: IntrinsicWidth(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AnimatedDefaultTextStyle(
-              duration: Motion.quick,
-              style: DefaultTextStyle.of(context).style.copyWith(
-                color: selected || focused ? Tok.text : Tok.muted,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-              child: Text(label, maxLines: 1),
-            ),
-            const SizedBox(height: 6),
-            AnimatedContainer(
-              duration: Motion.normal,
-              height: 2,
-              color: focused ? Colors.white : Tok.accent.withValues(alpha: selected ? 1 : 0),
-            ),
-          ],
+    builder: (context, focused) => AnimatedContainer(
+      duration: Motion.normal,
+      constraints: const BoxConstraints(minHeight: 42),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      alignment: Alignment.center,
+      decoration: ShapeDecoration(
+        color: Colors.white.withValues(alpha: selected ? 0.24 : 0),
+        shape: const StadiumBorder(),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        style: TextStyle(
+          color: selected || focused ? Tok.text : Tok.muted,
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.2,
         ),
       ),
     ),
@@ -579,7 +581,7 @@ class _RegionPicker extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 52),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: focused ? 0.16 : 0),
+            color: Colors.white.withValues(alpha: focused ? 0.24 : (isSelected ? 0.12 : 0)),
             borderRadius: BorderRadius.circular(Tok.radius),
           ),
           child: Row(
@@ -596,13 +598,10 @@ class _RegionPicker extends StatelessWidget {
                   ),
                 ),
               ),
-              Text(
-                _fmtCount(option.count),
-                style: const TextStyle(color: Tok.muted, fontSize: 13),
-              ),
+              Text(_fmtCount(option.count), style: const TextStyle(color: Tok.muted, fontSize: 13)),
               if (isSelected) ...[
                 const SizedBox(width: 6),
-                const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Tok.accent),
+                const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Tok.text),
               ],
             ],
           ),

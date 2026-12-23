@@ -220,7 +220,7 @@ class _ShimmerState extends LoopState<Shimmer> {
         shaderCallback: (box) => LinearGradient(
           begin: Alignment(-2.4 + 4 * loop.value, -0.4),
           end: Alignment(-0.8 + 4 * loop.value, 0.4),
-          colors: const [Tok.surface, Color(0xFF2A2A2E), Tok.surface],
+          colors: const [Color(0xFF9A9AA2), Colors.white, Color(0xFF9A9AA2)],
         ).createShader(box),
         child: child,
       ),
@@ -238,7 +238,7 @@ class Bone extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: width,
     height: height,
-    decoration: BoxDecoration(color: Tok.surface, borderRadius: BorderRadius.circular(radius)),
+    decoration: ShapeDecoration(color: Colors.white.withValues(alpha: 0.1), shape: Tok.shape(radius)),
   );
 }
 
@@ -415,8 +415,8 @@ class PageTitle extends StatelessWidget {
         color: Tok.text,
         fontSize: 30,
         height: 1.2,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.6,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.9,
       ),
     ),
   );

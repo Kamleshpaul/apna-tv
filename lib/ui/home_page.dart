@@ -7,10 +7,12 @@ import 'package:flutter/material.dart';
 import '../core/app_state.dart';
 import '../core/models.dart';
 import 'channel_widgets.dart';
+import 'glass.dart';
 import 'logo.dart';
 import 'motion.dart';
 import 'pressable.dart';
 import 'theme.dart';
+import 'wallpaper.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.onSeeAll, this.active = true});
@@ -32,6 +34,9 @@ class _HomePageState extends State<HomePage> {
 
   /// Sections move in once, not again when they are scrolled back into view.
   final _shown = <String>{};
+
+  /// The show the wallpaper was last coloured after.
+  String? _coloured;
 
   @override
   void initState() {
@@ -135,12 +140,12 @@ class _HomePageState extends State<HomePage> {
 
   static double _cardWidth(AppState state, CardShape shape) => switch (shape) {
     CardShape.poster => state.isTv ? 132 : 124,
-    CardShape.square => 132,
-    CardShape.wide => state.isTv ? 250 : 236,
+    CardShape.square => state.isTv ? 132 : 112,
+    CardShape.wide => state.isTv ? 264 : 268,
   };
 
-  /// The show that was watched last, in a picture that runs off the screen and fades into the page.
-  /// A channel without one shows its logo, no larger than logos can bear.
+  /// The show that was watched last: a large card with its text on glass on a phone, a picture that
+  /// melts into the wallpaper on wide screens. A channel without one shows its logo.
   Widget _featured(AppState state, Channel channel, int nowMs) {
     final isTv = state.isTv;
     final gutter = Tok.gutter(isTv);
@@ -163,9 +168,9 @@ class _HomePageState extends State<HomePage> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: Tok.text,
-              fontSize: isTv ? 40 : 30,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.9,
+              fontSize: isTv ? 38 : 25,
+              fontWeight: FontWeight.w700,
+              letterSpacing: isTv ? -1.4 : -0.8,
               height: 1.1,
             ),
           ),
@@ -187,9 +192,9 @@ class _HomePageState extends State<HomePage> {
             )
           else if (nowP == null && channel.description.isNotEmpty)
             Text(channel.description, maxLines: 3, overflow: TextOverflow.ellipsis, style: soft),
-          const SizedBox(height: 18),
+          SizedBox(height: wide ? 18 : 14),
           Wrap(
-            spacing: 12,
+            spacing: 10,
             runSpacing: 12,
             children: [
               PillButton(
@@ -201,6 +206,7 @@ class _HomePageState extends State<HomePage> {
               ),
               PillButton(
                 label: favourite ? 'Favourite' : 'Add to favourites',
+                round: true,
                 leading: (color) => Heart(filled: favourite, color: favourite ? Tok.live : color),
                 onTap: () => toggleFavouriteWithNotice(context, channel),
               ),
@@ -213,67 +219,106 @@ class _HomePageState extends State<HomePage> {
     final pictured = nowP != null && (nowP.photo.isNotEmpty || nowP.poster.isNotEmpty);
     if (!pictured) {
       final logo = SizedBox.square(
-        dimension: wide ? 200 : 112,
-        child: ClipRRect(borderRadius: BorderRadius.circular(Tok.pictureRadius), child: LogoPlate(channel)),
+        dimension: wide ? 200 : 104,
+        child: Cut(radius: wide ? 44 : 26, child: LogoPlate(channel)),
       );
       return Padding(
         padding: EdgeInsets.fromLTRB(gutter, _above(state) + (wide ? 36 : 10), gutter, 0),
         child: wide
-            ? Row(children: [Expanded(child: details), const SizedBox(width: 40), logo])
+            ? Row(
+                children: [
+                  Expanded(child: details),
+                  const SizedBox(width: 40),
+                  logo,
+                ],
+              )
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [_brand(0), const SizedBox(height: 8), logo, const SizedBox(height: 18), details],
+                children: [
+                  _brand(0),
+                  Glass(
+                    radius: 36,
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [logo, const SizedBox(height: 16), details],
+                      ),
+                    ),
+                  ),
+                ],
               ),
       );
     }
 
-    final double height = wide
-        ? (screen.height * 0.74).clamp(300.0, 480.0).toDouble()
-        : (screen.width * 1.12).clamp(280.0, math.max(280.0, screen.height * 0.54)).toDouble();
-    final picture = SizedBox(
-      width: wide ? math.min(screen.width * 0.72, height * 16 / 9).floorToDouble() : screen.width,
-      height: height,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Entrance(
-            key: ValueKey('picture ${channel.id}'),
-            offset: Offset.zero,
-            child: ShowPicture(channel, upright: !wide, sharp: true, align: const Alignment(0, -0.9)),
-          ),
-          // Dark above for the menu, and black where the page goes on.
-          _Fade(Alignment.topCenter, Alignment.bottomCenter, [wide ? 0.55 : 0, 0, 0, 1], const [0, 0.28, 0.45, 1]),
-          if (wide) const _Fade(Alignment.centerLeft, Alignment.centerRight, [1, 1, 0.35, 0], [0, 0.01, 0.4, 0.75]),
-        ],
-      ),
-    );
-
-    if (wide) {
-      return Stack(
-        children: [
-          Positioned(right: 0, top: 0, child: picture),
-          Container(
-            constraints: BoxConstraints(minHeight: height - 24),
-            padding: EdgeInsets.fromLTRB(gutter, _above(state) + 10, gutter, 0),
-            alignment: Alignment.bottomLeft,
-            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 460), child: details),
-          ),
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(height: _above(state) + 10),
-        _brand(gutter),
-        Stack(
+    if (!wide) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(gutter - 4, _above(state) + 10, gutter - 4, 0),
+        child: Column(
           children: [
-            picture,
-            Padding(
-              padding: EdgeInsets.fromLTRB(gutter, height - 76, gutter, 0),
-              child: details,
+            _brand(4),
+            Cut(
+              radius: 38,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ShowPicture(channel, upright: true, sharp: true, align: const Alignment(0, -0.9)),
+                  ),
+                  Container(
+                    constraints: BoxConstraints(
+                      minHeight: math.max(280, math.min(screen.width * 1.24, screen.height * 0.58)),
+                    ),
+                    alignment: Alignment.bottomCenter,
+                    padding: const EdgeInsets.fromLTRB(10, 90, 10, 10),
+                    child: Glass(
+                      radius: 28,
+                      blur: true,
+                      shade: 0.34,
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                        child: details,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
+        ),
+      );
+    }
+
+    final double height = (screen.height * 0.74).clamp(300.0, 480.0).toDouble();
+    return Stack(
+      children: [
+        Positioned(
+          right: 0,
+          top: 0,
+          width: math.min(screen.width * 0.72, height * 16 / 9).floorToDouble(),
+          height: height,
+          child: _Melt(
+            from: Alignment.bottomCenter,
+            to: Alignment.topCenter,
+            until: 0.6,
+            child: _Melt(
+              from: Alignment.centerLeft,
+              to: Alignment.centerRight,
+              until: 0.7,
+              child: Entrance(
+                key: ValueKey('picture ${channel.id}'),
+                offset: Offset.zero,
+                child: ShowPicture(channel, sharp: true, align: const Alignment(0, -0.9)),
+              ),
+            ),
+          ),
+        ),
+        Container(
+          constraints: BoxConstraints(minHeight: height - 24),
+          padding: EdgeInsets.fromLTRB(gutter, _above(state) + 10, gutter, 0),
+          alignment: Alignment.bottomLeft,
+          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 460), child: details),
         ),
       ],
     );
@@ -327,16 +372,14 @@ class _HomePageState extends State<HomePage> {
       alignment: Alignment.topCenter,
       child: AspectRatio(
         aspectRatio: shape.ratio,
-        child: AnimatedContainer(
-          duration: Motion.quick,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: focused ? Colors.white : Tok.surface,
-            borderRadius: BorderRadius.circular(Tok.pictureRadius),
-          ),
-          child: Text(
-            'See all',
-            style: TextStyle(color: focused ? Tok.onFill : Tok.text, fontSize: 16, fontWeight: FontWeight.w600),
+        child: Glass(
+          radius: Tok.pictureRadius,
+          light: focused ? 1 : 0.1,
+          child: Center(
+            child: Text(
+              'See all',
+              style: TextStyle(color: focused ? Tok.onFill : Tok.text, fontSize: 16, fontWeight: FontWeight.w600),
+            ),
           ),
         ),
       ),
@@ -348,24 +391,29 @@ class _HomePageState extends State<HomePage> {
     const lines = 3;
     final width = math.min(MediaQuery.sizeOf(context).width - gutter * 2 - 26, 380.0);
     return SizedBox(
-      height: ChannelRow.heightFor(context) * math.min(lines, items.length),
+      height: ChannelRow.heightFor(context) * math.min(lines, items.length) + 12,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(horizontal: gutter),
         itemCount: (items.length / lines).ceil(),
-        separatorBuilder: (_, _) => const SizedBox(width: 16),
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
         itemBuilder: (context, page) {
           final own = items.skip(page * lines).take(lines).toList();
           return SizedBox(
             width: width,
-            child: Column(
-              children: [
-                for (final (i, channel) in own.indexed)
-                  SizedBox(
-                    height: ChannelRow.heightFor(context),
-                    child: ChannelRow(channel: channel, list: list, line: i < own.length - 1),
-                  ),
-              ],
+            child: Glass(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+                child: Column(
+                  children: [
+                    for (final (i, channel) in own.indexed)
+                      SizedBox(
+                        height: ChannelRow.heightFor(context),
+                        child: ChannelRow(channel: channel, list: list, line: i < own.length - 1),
+                      ),
+                  ],
+                ),
+              ),
             ),
           );
         },
@@ -382,7 +430,7 @@ class _HomePageState extends State<HomePage> {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Tok.text, fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4),
+            style: const TextStyle(color: Tok.text, fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: -0.6),
           ),
         ),
         if (seeAll != null)
@@ -396,7 +444,13 @@ class _HomePageState extends State<HomePage> {
               onTap: () => widget.onSeeAll(seeAll),
               child: const Padding(
                 padding: EdgeInsets.fromLTRB(20, 12, 0, 12),
-                child: Text('See all', style: TextStyle(color: Tok.accent, fontSize: 15)),
+                child: Row(
+                  children: [
+                    Text('See all', style: TextStyle(color: Tok.muted, fontSize: 15)),
+                    SizedBox(width: 4),
+                    Icon(CupertinoIcons.chevron_right, size: 14, color: Tok.muted),
+                  ],
+                ),
               ),
             ),
           ),
@@ -420,6 +474,11 @@ class _HomePageState extends State<HomePage> {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final recent = state.recent;
     final featured = recent.isNotEmpty ? recent.first : channels.first;
+    if (widget.active && _coloured != '${featured.id} ${featured.nowAt(nowMs)?.title}') {
+      _coloured = '${featured.id} ${featured.nowAt(nowMs)?.title}';
+      WidgetsBinding.instance.addPostFrameCallback((_) => wallpaperOf(featured));
+    }
+
     var order = 1;
     Widget section(String id, String title, Widget Function(bool animate) row, {Source? seeAll}) {
       final fresh = _shown.add(id);
@@ -508,23 +567,23 @@ class _HomePageState extends State<HomePage> {
   };
 }
 
-/// Black over a picture, in the given strengths from [from] to [to].
-class _Fade extends StatelessWidget {
-  const _Fade(this.from, this.to, this.strengths, this.stops);
+/// Lets [child] vanish towards [from]; from [until] of the way to [to] on it is all there.
+class _Melt extends StatelessWidget {
+  const _Melt({required this.from, required this.to, required this.until, required this.child});
   final Alignment from;
   final Alignment to;
-  final List<double> strengths;
-  final List<double> stops;
+  final double until;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        begin: from,
-        end: to,
-        colors: [for (final s in strengths) Tok.bg.withValues(alpha: s)],
-        stops: stops,
-      ),
-    ),
+  Widget build(BuildContext context) => ShaderMask(
+    blendMode: BlendMode.dstIn,
+    shaderCallback: (box) => LinearGradient(
+      begin: from,
+      end: to,
+      colors: const [Colors.transparent, Colors.black],
+      stops: [0.02, until],
+    ).createShader(box),
+    child: child,
   );
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'glass.dart';
 import 'motion.dart';
 import 'theme.dart';
 
@@ -69,7 +70,9 @@ class _PressableState extends State<Pressable> {
       _press(true);
     } else if (e is KeyRepeatEvent) {
       final down = _downAt;
-      if (!_held && down != null && widget.onLongPress != null &&
+      if (!_held &&
+          down != null &&
+          widget.onLongPress != null &&
           DateTime.now().difference(down) > const Duration(milliseconds: 450)) {
         _held = true;
         widget.onLongPress!();
@@ -96,7 +99,12 @@ class _PressableState extends State<Pressable> {
     if (!has) return;
     widget.onFocus?.call();
     if (FocusManager.instance.highlightMode == FocusHighlightMode.traditional) {
-      Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 220), curve: Motion.curve);
+      Scrollable.ensureVisible(
+        context,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 220),
+        curve: Motion.curve,
+      );
     }
   }
 
@@ -127,9 +135,9 @@ class _PressableState extends State<Pressable> {
             curve: _down ? Curves.easeOut : Motion.spring,
             child: AnimatedContainer(
               duration: Motion.quick,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(widget.radius),
-                boxShadow: [
+              decoration: ShapeDecoration(
+                shape: Tok.shape(widget.radius),
+                shadows: [
                   BoxShadow(
                     color: Colors.white.withValues(alpha: show && widget.glow ? 0.3 : 0),
                     blurRadius: 26,
@@ -137,9 +145,11 @@ class _PressableState extends State<Pressable> {
                   ),
                 ],
               ),
-              foregroundDecoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(widget.radius),
-                border: Border.all(color: Colors.white.withValues(alpha: show && widget.frame ? 1 : 0), width: 2.5),
+              foregroundDecoration: ShapeDecoration(
+                shape: Tok.shape(
+                  widget.radius,
+                  side: BorderSide(color: Colors.white.withValues(alpha: show && widget.frame ? 1 : 0), width: 2.5),
+                ),
               ),
               child: widget.builder(context, show),
             ),
@@ -150,7 +160,7 @@ class _PressableState extends State<Pressable> {
   }
 }
 
-/// A flat button built on [Pressable]. [primary] makes it white.
+/// A capsule of glass, or a white one when it is [primary] or [selected].
 class PillButton extends StatelessWidget {
   const PillButton({
     super.key,
@@ -159,6 +169,7 @@ class PillButton extends StatelessWidget {
     this.icon,
     this.leading,
     this.primary = false,
+    this.round = false,
     this.selected,
     this.focusNode,
     this.autofocus = false,
@@ -171,6 +182,9 @@ class PillButton extends StatelessWidget {
   /// Takes the place of [icon]; gets the text's colour.
   final Widget Function(Color color)? leading;
   final bool primary;
+
+  /// Only the icon, in a circle. It opens up to show [label] while the remote is on it.
+  final bool round;
   final bool? selected;
   final FocusNode? focusNode;
   final bool autofocus;
@@ -183,37 +197,49 @@ class PillButton extends StatelessWidget {
       onTap: onTap,
       focusNode: focusNode,
       autofocus: autofocus,
+      radius: Tok.capsule,
       selected: selected,
-      builder: (context, focused) => AnimatedContainer(
-        duration: Motion.normal,
-        curve: Motion.curve,
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        decoration: BoxDecoration(
-          color: filled ? Tok.fill : Colors.white.withValues(alpha: focused ? 0.28 : 0.14),
-          borderRadius: BorderRadius.circular(Tok.radius),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (leading != null || icon != null) ...[
-              if (leading != null)
-                leading!(fg)
-              else
-                AnimatedSwitcher(
-                  duration: Motion.normal,
-                  transitionBuilder: (child, t) => ScaleTransition(scale: t, child: child),
-                  child: Icon(icon, key: ValueKey(icon), size: 20, color: fg),
-                ),
-              const SizedBox(width: 8),
-            ],
-            Flexible(
-              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: fg, fontWeight: FontWeight.w600)),
+      label: round ? label : null,
+      builder: (context, focused) {
+        final open = !round || focused;
+        return Glass(
+          radius: Tok.capsule,
+          light: filled ? 1 : (focused ? 0.28 : 0.13),
+          child: AnimatedSize(
+            duration: Motion.normal,
+            curve: Motion.curve,
+            alignment: Alignment.centerLeft,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              padding: EdgeInsets.symmetric(horizontal: open ? 16 : 14, vertical: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (leading != null)
+                    leading!(fg)
+                  else if (icon != null)
+                    AnimatedSwitcher(
+                      duration: Motion.normal,
+                      transitionBuilder: (child, t) => ScaleTransition(scale: t, child: child),
+                      child: Icon(icon, key: ValueKey(icon), size: 20, color: fg),
+                    ),
+                  if (open) ...[
+                    if (leading != null || icon != null) const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: fg, fontSize: 15, fontWeight: FontWeight.w600, letterSpacing: -0.2),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

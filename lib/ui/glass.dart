@@ -4,52 +4,70 @@ import 'package:flutter/material.dart';
 
 import 'theme.dart';
 
-/// A sheet of glass: see-through, with a thin lighter edge. [blur] also frosts what is behind; that costs a lot, so only small things on phones
-/// use it, and never above the video, which Flutter can't blur.
+/// Liquid glass: nearly clear, with a hair of light running round its edge. [blur] also frosts
+/// what is behind; that costs a lot, so only what floats above pictures on phones uses it, and
+/// never above the video, which Flutter can't blur. On the wallpaper, soft as it is, glass looks
+/// the same without.
 class Glass extends StatelessWidget {
-  const Glass({super.key, required this.child, this.radius = Tok.panelRadius, this.blur = false, this.shade = 0, this.tint});
+  const Glass({
+    super.key,
+    required this.child,
+    this.radius = Tok.panelRadius,
+    this.blur = false,
+    this.shade = 0,
+    this.light = 0.1,
+  });
 
   final Widget child;
   final double radius;
   final bool blur;
 
-  /// Black in the glass, for text above moving pictures.
+  /// Black in the glass, for text above bright or moving pictures.
   final double shade;
 
-  /// Colour in the glass.
-  final Color? tint;
+  /// White in the glass.
+  final double light;
 
   @override
   Widget build(BuildContext context) {
-    final sheet = CustomPaint(painter: _GlassPainter(radius, shade, tint), child: child);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: blur ? BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24), child: sheet) : sheet,
+    final sheet = CustomPaint(painter: _GlassPainter(radius, shade, light), child: child);
+    if (!blur) return sheet;
+    return ClipPath(
+      clipper: ShapeBorderClipper(shape: Tok.shape(radius)),
+      child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22), child: sheet),
     );
   }
 }
 
 class _GlassPainter extends CustomPainter {
-  const _GlassPainter(this.radius, this.shade, this.tint);
+  const _GlassPainter(this.radius, this.shade, this.light);
   final double radius;
   final double shade;
-  final Color? tint;
+  final double light;
 
   @override
   void paint(Canvas canvas, Size size) {
     final box = Offset.zero & size;
-    final shape = RRect.fromRectAndRadius(box, Radius.circular(radius));
-    if (shade > 0) canvas.drawRRect(shape, Paint()..color = Colors.black.withValues(alpha: shade));
-    if (tint != null) canvas.drawRRect(shape, Paint()..color = tint!.withValues(alpha: 0.3));
-    canvas.drawRRect(shape, Paint()..color = Colors.white.withValues(alpha: 0.12));
-    canvas.drawRRect(
-      shape.deflate(0.5),
+    Path at(double inset) => Tok.shape(radius - inset).getOuterPath(box.deflate(inset));
+    final whole = at(0);
+    if (shade > 0) canvas.drawPath(whole, Paint()..color = Colors.black.withValues(alpha: shade));
+    canvas.drawPath(whole, Paint()..color = Colors.white.withValues(alpha: light));
+    // Light comes from above left and leaves below right; the inner line is the glass's thickness.
+    void edge(double inset, double width, List<double> strengths) => canvas.drawPath(
+      at(inset),
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.16)
-        ..style = PaintingStyle.stroke,
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [for (final s in strengths) Colors.white.withValues(alpha: s)],
+        ).createShader(box),
     );
+    edge(2, 3, const [0.09, 0, 0, 0.06]);
+    edge(0.5, 1, const [0.55, 0.16, 0.14, 0.42]);
   }
 
   @override
-  bool shouldRepaint(_GlassPainter old) => old.radius != radius || old.shade != shade || old.tint != tint;
+  bool shouldRepaint(_GlassPainter old) => old.radius != radius || old.shade != shade || old.light != light;
 }
