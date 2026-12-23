@@ -1,3 +1,7 @@
+# Every push to main builds both APKs. To publish a release: git tag v1.0.1 && git push origin v1.0.1
+#
+# Android only updates an app signed with the same key. Save yours once as the repository secret
+# DEBUG_KEYSTORE_BASE64, copied with: base64 -i ~/.android/debug.keystore | pbcopy
 name: Release
 
 on:
@@ -60,7 +64,7 @@ jobs:
             mkdir -p ~/.android
             echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
           else
-            echo "::warning::DEBUG_KEYSTORE_BASE64 is not set, so this APK can't update an installed copy. See README."
+            echo "::warning::DEBUG_KEYSTORE_BASE64 is not set, so this APK can't update an installed copy. See the top of release.yml."
           fi
 
       - name: Build the ${{ matrix.name }} APK

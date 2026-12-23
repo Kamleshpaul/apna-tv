@@ -9,6 +9,21 @@ Live Indian TV for Android TV and Android phones, built with Flutter. A personal
 
 JioTV support uses JioTV's private service, not an official one, so it can stop working at any time.
 
+## Screenshots
+
+### Android TV
+
+| | |
+| --- | --- |
+| ![Home](docs/screenshots/tv-home.jpg) | ![Rows of channels](docs/screenshots/tv-rows.jpg) |
+| ![Browse](docs/screenshots/tv-browse.jpg) | ![Player](docs/screenshots/tv-player.jpg) |
+
+### Phone
+
+| Home | Browse | Channel list | Settings |
+| --- | --- | --- | --- |
+| ![Home](docs/screenshots/phone-home.jpg) | ![Browse](docs/screenshots/phone-browse.jpg) | ![Channel list](docs/screenshots/phone-list.jpg) | ![Settings](docs/screenshots/phone-settings.jpg) |
+
 ## Get the APK
 
 Download from [Releases](../../releases):
@@ -27,19 +42,21 @@ flutter build apk --release --target-platform android-arm,android-arm64
 
 The app is Dart and Flutter, except for one Android file that shows the video.
 
-The icon, the TV banner and the pictures in `assets/` are drawn from the strokes in `lib/ui/logo.dart`:
+The icon, the TV banner and the two pictures in `assets/` are drawn from the strokes in `lib/widgets/logo.dart`:
 `flutter test tool/make_logo.dart`
 
-## Make a release
+## Folders
 
 ```
-git tag v1.0.1 && git push origin v1.0.1
+lib/
+  main.dart     starts the app
+  app.dart      the MaterialApp
+  models/       channels, programmes, settings
+  providers/    the app's state
+  services/     JioTV, the other sources, storage and the video player
+  screens/      one file for each screen
+  widgets/      cards, buttons, glass, animations
+  theme/        colours, shapes and type
+assets/         icon, banner and the Inter typeface (SIL Open Font License)
+test/           the same folders as lib/
 ```
-
-[release.yml](.github/workflows/release.yml) tests, builds both APKs and publishes them. Every push to `main`
-also builds them, as downloads on the workflow run.
-
-Android only updates an app signed with the same key. Save yours once as the repository secret
-`DEBUG_KEYSTORE_BASE64` (Settings → Secrets and variables → Actions), copied with
-`base64 -i ~/.android/debug.keystore | pbcopy`. Without it each build gets a new key, and you have to
-uninstall the app before installing the next one.

@@ -6,8 +6,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:my_tv/ui/logo.dart';
-import 'package:my_tv/ui/theme.dart';
+import 'package:my_tv/theme/theme.dart';
+import 'package:my_tv/widgets/logo.dart';
 
 const _res = 'android/app/src/main/res';
 

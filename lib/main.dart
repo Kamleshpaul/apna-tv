@@ -6,13 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import 'core/app_state.dart';
-import 'core/net.dart';
-import 'core/store.dart';
-import 'jio/jio_client.dart';
-import 'ui/logo.dart';
-import 'ui/shell.dart';
-import 'ui/theme.dart';
+import 'app.dart';
+import 'providers/app_state.dart';
+import 'services/jio/jio_client.dart';
+import 'services/net.dart';
+import 'services/store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,20 +25,6 @@ Future<void> main() async {
     jio: JioClient(),
     settings: await store.load(),
   );
-  runApp(AppScope(state: state, child: const MyTvApp()));
+  runApp(AppScope(state: state, child: const ApnaTvApp()));
   unawaited(state.refresh());
-}
-
-class MyTvApp extends StatelessWidget {
-  const MyTvApp({super.key});
-
-  @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Apna TV',
-    debugShowCheckedModeBanner: false,
-    theme: appTheme(),
-    // Above the navigator, so that it also covers a channel that is resumed at start.
-    builder: (context, child) => LogoIntro(child: child!),
-    home: const Shell(),
-  );
 }
