@@ -1,4 +1,5 @@
-# Every push to main builds both APKs. To publish a release: git tag v1.0.1 && git push origin v1.0.1
+# Runs only for a new release: git tag v1.0.1 && git push origin v1.0.1
+# (or a release with a new tag like v1.0.1, made on GitHub's page).
 #
 # Android only updates an app signed with the same key. Save yours once as the repository secret
 # DEBUG_KEYSTORE_BASE64, copied with: base64 -i ~/.android/debug.keystore | pbcopy
@@ -6,16 +7,10 @@ name: Release
 
 on:
   push:
-    branches: [main]
     tags: ['v*']
-  workflow_dispatch:
 
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 env:
   FLUTTER_VERSION: 3.50.1
@@ -60,23 +55,16 @@ jobs:
         env:
           KEYSTORE: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$KEYSTORE" ]; then
-            mkdir -p ~/.android
-            echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
-          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+          if [ -z "$KEYSTORE" ]; then
             echo "::error::Save DEBUG_KEYSTORE_BASE64 first (see the top of release.yml). Without it nobody can update to this release."
             exit 1
-          else
-            echo "::warning::DEBUG_KEYSTORE_BASE64 is not set, so this APK can't update an installed copy. See the top of release.yml."
           fi
+          mkdir -p ~/.android
+          echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
 
       - name: Build the ${{ matrix.name }} APK
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            version="${GITHUB_REF_NAME#v}"
-          else
-            version=$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)
-          fi
+          version="${GITHUB_REF_NAME#v}"
           flutter build apk --release --target-platform ${{ matrix.platforms }} \
             --build-name "$version" --build-number $((GITHUB_RUN_NUMBER + 1))
           mv build/app/outputs/flutter-apk/app-release.apk "ApnaTV-${{ matrix.name }}-$version.apk"
@@ -88,7 +76,6 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: github.ref_type == 'tag'
     needs: [test, build]
     runs-on: ubuntu-latest
     permissions:
@@ -100,6 +87,63 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --draft --title "Apna TV ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" ApnaTV-*.apk --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false
+
+  # Comes after the APKs, so that a fault here never holds them back.
+  desktop:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: mac
+            os: macos-latest
+            target: macos
+          - name: windows
+            os: windows-latest
+            target: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter config --enable-${{ matrix.target }}-desktop
+      - run: >
+          flutter build ${{ matrix.target }} --release
+          --build-name "${GITHUB_REF_NAME#v}" --build-number $((GITHUB_RUN_NUMBER + 1))
+
+      - name: Pack for Mac
+        if: matrix.name == 'mac'
         run: >
-          gh release create "$GITHUB_REF_NAME" ApnaTV-*.apk --repo "$GITHUB_REPOSITORY"
-          --title "Apna TV ${GITHUB_REF_NAME#v}" --generate-notes
+          ditto -c -k --keepParent "build/macos/Build/Products/Release/Apna TV.app"
+          "ApnaTV-mac-${GITHUB_REF_NAME#v}.zip"
+      - name: Pack for Windows
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          $app = 'build/windows/x64/runner/Release'
+          # Computers without Visual C++ need these next to the app.
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath
+          Get-ChildItem "$vs/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT/*.dll" |
+            Where-Object Name -match '^(msvcp140|vcruntime140|vcruntime140_1)\.dll$' | Copy-Item -Destination $app
+          Rename-Item $app 'Apna TV'
+          Compress-Archive 'build/windows/x64/runner/Apna TV' "ApnaTV-windows-$($env:GITHUB_REF_NAME -replace '^v').zip"
+
+      - name: Add to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" ApnaTV-*.zip --clobber
