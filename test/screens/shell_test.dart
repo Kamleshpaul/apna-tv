@@ -1062,4 +1062,29 @@ void main() {
     }
     expect(cards, isNotEmpty);
   });
+
+  testWidgets('home shows favourites first; removing the last one keeps the focus', (tester) async {
+    final state = await _pumpShell(
+      tester,
+      isTv: true,
+      size: const Size(960, 1200),
+      settings: const AppSettings(recent: ['sam:1', 'sam:2'], favourites: ['iptv:1']),
+    );
+    await tester.pumpAndSettle();
+    final home = find.byType(HomeScreen);
+    Finder title(String text) => find.descendant(of: home, matching: find.text(text));
+    expect(tester.getTopLeft(title('Favourites')).dy, lessThan(tester.getTopLeft(title('Continue watching')).dy));
+
+    final card = find.descendant(of: home, matching: find.widgetWithText(ChannelCard, 'Delta News')).first;
+    Focus.of(tester.element(find.descendant(of: card, matching: find.text('Delta News')))).requestFocus();
+    await tester.pump();
+    await tester.longPress(card);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove from favourites'));
+    await tester.pumpAndSettle();
+    expect(state.settings.favourites, isEmpty);
+    expect(title('Favourites'), findsNothing);
+    expect(FocusManager.instance.primaryFocus!.context, isNotNull);
+    expect(FocusManager.instance.primaryFocus, isNot(isA<FocusScopeNode>()));
+  });
 }

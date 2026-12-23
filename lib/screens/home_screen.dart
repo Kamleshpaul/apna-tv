@@ -67,6 +67,15 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  int _favourites = 0;
+
+  /// The card under the remote may be the favourite that was just removed.
+  void _keepFocus() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted) return;
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus == null || focus is FocusScopeNode || focus.context == null) _watchFocus.requestFocus();
+  });
+
   static String _clock(int ms) {
     final t = DateTime.fromMillisecondsSinceEpoch(ms);
     return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -480,6 +489,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final recent = state.recent;
+    final favourites = state.favourites;
+    if (favourites.length < _favourites && state.isTv && widget.active) _keepFocus();
+    _favourites = favourites.length;
     final featured = recent.isNotEmpty ? recent.first : channels.first;
     if (widget.active && _coloured != '${featured.id} ${featured.nowAt(nowMs)?.title}') {
       _coloured = '${featured.id} ${featured.nowAt(nowMs)?.title}';
@@ -523,6 +535,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
               ],
             ),
+          ),
+        if (favourites.isNotEmpty)
+          section(
+            'favourites',
+            'Favourites',
+            (animate) => _row(state, favourites, gutter, shape: CardShape.wide, animate: animate),
           ),
         if (recent.isNotEmpty)
           section(
