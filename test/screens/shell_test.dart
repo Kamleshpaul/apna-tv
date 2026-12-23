@@ -1021,4 +1021,45 @@ void main() {
       }
     });
   }
+
+  testWidgets('TV: a number typed on any page opens its channel, but not while typing text', (tester) async {
+    await _pumpShell(tester, isTv: true, size: const Size(960, 540));
+    final chip = find.byKey(const ValueKey('number-entry'));
+    await _key(tester, LogicalKeyboardKey.digit7);
+    expect(find.descendant(of: chip, matching: find.text('7')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1600));
+    expect(find.text('No channel 7'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 2100));
+    expect(chip, findsNothing);
+
+    await tester.tap(find.byWidgetPredicate((w) => w is Pressable && w.label == 'Search'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byType(TextField));
+    await tester.pump(const Duration(milliseconds: 100));
+    await _key(tester, LogicalKeyboardKey.digit1);
+    expect(chip, findsNothing);
+
+    await tester.tap(find.byWidgetPredicate((w) => w is Pressable && w.label == 'Settings'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await _key(tester, LogicalKeyboardKey.digit1);
+    expect(find.descendant(of: chip, matching: find.text('Alpha News')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.widget<PlayerScreen>(find.byType(PlayerScreen)).channel.id, 'sam:1');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('TV browse: the grown card at the edge is not cut', (tester) async {
+    await _pumpShell(tester, isTv: true, size: const Size(960, 540));
+    await tester.tap(find.byWidgetPredicate((w) => w is Pressable && w.label == 'Browse'));
+    await tester.pump(const Duration(milliseconds: 400));
+    final grid = tester.getRect(find.byType(GridView));
+    final cards = tester.widgetList<ChannelCard>(find.byType(ChannelCard)).map((c) => tester.getRect(find.byWidget(c)));
+    for (final card in cards) {
+      final grown = Rect.fromCenter(center: card.center, width: card.width * 1.06, height: card.height * 1.06);
+      expect(grown.left, greaterThanOrEqualTo(grid.left));
+      expect(grown.right, lessThanOrEqualTo(grid.right));
+    }
+    expect(cards, isNotEmpty);
+  });
 }

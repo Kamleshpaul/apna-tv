@@ -9,10 +9,11 @@ import '../services/sources/iptv_org.dart';
 import '../services/sources/m3u.dart';
 import '../services/sources/samsung.dart';
 import '../services/store.dart';
+import '../services/updater.dart';
 
 /// Channels, settings and the actions that change them.
 class AppState extends ChangeNotifier {
-  AppState({required this.net, required this.store, required this.isTv, this.jio, AppSettings? settings})
+  AppState({required this.net, required this.store, required this.isTv, this.jio, this.updater, AppSettings? settings})
     : _settings = settings ?? const AppSettings() {
     jio?.onSessionEnded = (reason) {
       _jioNotice = reason;
@@ -25,6 +26,9 @@ class AppState extends ChangeNotifier {
 
   /// Null where JioTV isn't available.
   final JioClient? jio;
+
+  /// Null where the app can't update itself.
+  final Updater? updater;
   bool _jioSignedIn = false;
   bool get jioSignedIn => _jioSignedIn;
   String? _jioNotice;

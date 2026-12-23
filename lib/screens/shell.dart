@@ -4,13 +4,16 @@ import 'package:flutter/services.dart';
 
 import '../models/models.dart';
 import '../providers/app_state.dart';
+import '../services/updater.dart';
 import '../theme/theme.dart';
 import '../widgets/channel_card.dart';
 import '../widgets/glass.dart';
 import '../widgets/logo.dart';
 import '../widgets/motion.dart';
+import '../widgets/number_entry.dart';
 import '../widgets/page_scroll.dart';
 import '../widgets/pressable.dart';
+import '../widgets/update_dialog.dart';
 import '../widgets/wallpaper.dart';
 import 'browse_screen.dart';
 import 'favourites_screen.dart';
@@ -58,10 +61,13 @@ class _ShellState extends State<Shell> {
     _pageScopes = [for (var i = 0; i < 5; i++) FocusScopeNode(debugLabel: 'page:$i')];
     _state.addListener(_maybeResume);
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeResume());
+    _lifecycle = AppLifecycleListener(onResume: _lookForUpdate);
+    _lookForUpdate();
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _scrolled.dispose();
     _state.removeListener(_maybeResume);
     for (final n in _menuNodes) {
@@ -94,6 +100,40 @@ class _ShellState extends State<Shell> {
       _state.removeListener(_maybeResume);
       openPlayer(context, recent.first, _state.channels);
     });
+  }
+
+  AppUpdate? _update;
+  DateTime? _askedAt;
+  late final AppLifecycleListener _lifecycle;
+
+  /// Looks for a new release at start, and when a television that is never switched off wakes up.
+  Future<void> _lookForUpdate() async {
+    final updater = _state.updater, asked = _askedAt;
+    if (updater == null || (asked != null && DateTime.now().difference(asked) < const Duration(hours: 12))) return;
+    _askedAt = DateTime.now();
+    try {
+      _update = await updater.check();
+    } catch (e) {
+      debugPrint('Update check: $e'); // next time
+    }
+    _offerUpdate();
+  }
+
+  /// Never over a channel being watched; it waits until the user is back here.
+  void _offerUpdate() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final update = _update;
+      if (!mounted || update == null || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      _update = null;
+      showUpdateDialog(context, _state.updater!, update);
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    ModalRoute.isCurrentOf(context); // comes here again when the player closes
+    if (_update != null) _offerUpdate();
   }
 
   bool get _isTv => _state.isTv;
@@ -358,58 +398,60 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final isTv = AppScope.of(context).isTv;
-    return PopScope(
-      canPop: _index == 0,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && _index != 0) _goToIndex(0);
-      },
-      child: Scaffold(
-        backgroundColor: Tok.bg,
-        extendBody: true, // lists scroll on under the floating bar
-        body: Stack(
-          children: [
-            const Positioned.fill(child: Wallpaper()),
-            Positioned.fill(
-              child: NotificationListener<ScrollUpdateNotification>(
-                onNotification: (n) {
-                  if (_index == 0 && n.depth == 0 && n.metrics.axis == Axis.vertical) {
-                    _scrolled.value = n.metrics.pixels > 24;
-                  }
-                  return false;
-                },
-                child: _content(),
-              ),
-            ),
-            if (isTv)
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                height: tvMenuHeight,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Home's picture shows behind the menu; what scrolls up goes behind the wallpaper.
-                    ValueListenableBuilder(
-                      valueListenable: _scrolled,
-                      builder: (context, scrolled, child) =>
-                          AnimatedOpacity(opacity: scrolled ? 1 : 0, duration: Motion.quick, child: child),
-                      child: ClipRect(
-                        child: OverflowBox(
-                          alignment: Alignment.topCenter,
-                          maxHeight: MediaQuery.sizeOf(context).height,
-                          minHeight: MediaQuery.sizeOf(context).height,
-                          child: const Wallpaper(),
-                        ),
-                      ),
-                    ),
-                    _menu(),
-                  ],
+    return NumberEntry(
+      child: PopScope(
+        canPop: _index == 0,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop && _index != 0) _goToIndex(0);
+        },
+        child: Scaffold(
+          backgroundColor: Tok.bg,
+          extendBody: true, // lists scroll on under the floating bar
+          body: Stack(
+            children: [
+              const Positioned.fill(child: Wallpaper()),
+              Positioned.fill(
+                child: NotificationListener<ScrollUpdateNotification>(
+                  onNotification: (n) {
+                    if (_index == 0 && n.depth == 0 && n.metrics.axis == Axis.vertical) {
+                      _scrolled.value = n.metrics.pixels > 24;
+                    }
+                    return false;
+                  },
+                  child: _content(),
                 ),
               ),
-          ],
+              if (isTv)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  height: tvMenuHeight,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Home's picture shows behind the menu; what scrolls up goes behind the wallpaper.
+                      ValueListenableBuilder(
+                        valueListenable: _scrolled,
+                        builder: (context, scrolled, child) =>
+                            AnimatedOpacity(opacity: scrolled ? 1 : 0, duration: Motion.quick, child: child),
+                        child: ClipRect(
+                          child: OverflowBox(
+                            alignment: Alignment.topCenter,
+                            maxHeight: MediaQuery.sizeOf(context).height,
+                            minHeight: MediaQuery.sizeOf(context).height,
+                            child: const Wallpaper(),
+                          ),
+                        ),
+                      ),
+                      _menu(),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          bottomNavigationBar: isTv ? null : PhoneNav(selectedIndex: _index, onSelected: _goToIndex),
         ),
-        bottomNavigationBar: isTv ? null : PhoneNav(selectedIndex: _index, onSelected: _goToIndex),
       ),
     );
   }

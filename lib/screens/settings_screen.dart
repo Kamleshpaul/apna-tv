@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../providers/app_state.dart';
 import '../services/jio/jio_client.dart';
+import '../services/net.dart';
+import '../services/updater.dart';
 import '../theme/theme.dart';
 import '../widgets/dialog_buttons.dart';
 import '../widgets/form_field.dart';
@@ -13,6 +15,7 @@ import '../widgets/glass.dart';
 import '../widgets/jio_sign_in_dialog.dart';
 import '../widgets/motion.dart';
 import '../widgets/pressable.dart';
+import '../widgets/update_dialog.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -113,6 +116,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!ok || !mounted) return;
     AppScope.read(context).clearFavourites();
     _refocus(_clearFavouritesFocus);
+  }
+
+  bool _checking = false;
+
+  Future<void> _checkForUpdate(Updater updater) async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    AppUpdate? update;
+    var message = 'You have the newest version.';
+    try {
+      update = await updater.check();
+    } catch (e) {
+      message = 'Could not look for updates: ${Net.describe(e)}.';
+    }
+    if (!mounted) return;
+    setState(() => _checking = false);
+    if (update != null) {
+      await showUpdateDialog(context, updater, update);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   Future<void> _clearNumbers() async {
@@ -342,6 +366,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ]),
+        if (state.updater case final updater?)
+          _section(6, CupertinoIcons.arrow_down_circle_fill, 'App', [
+            FutureBuilder(
+              future: updater.version,
+              builder: (context, version) => Text('Version ${version.data ?? ''}', style: _note),
+            ),
+            const SizedBox(height: 14),
+            PillButton(
+              label: _checking ? 'Checking...' : 'Check for updates',
+              icon: CupertinoIcons.arrow_clockwise,
+              onTap: () => unawaited(_checkForUpdate(updater)),
+            ),
+          ]),
       ],
     );
   }

@@ -170,6 +170,7 @@ class PillButton extends StatelessWidget {
     this.leading,
     this.primary = false,
     this.round = false,
+    this.small = false,
     this.selected,
     this.focusNode,
     this.autofocus = false,
@@ -185,6 +186,9 @@ class PillButton extends StatelessWidget {
 
   /// Only the icon, in a circle. It opens up to show [label] while the remote is on it.
   final bool round;
+
+  /// A little lower, for a row beside other things.
+  final bool small;
   final bool? selected;
   final FocusNode? focusNode;
   final bool autofocus;
@@ -224,8 +228,10 @@ class PillButton extends StatelessWidget {
             curve: Motion.curve,
             alignment: Alignment.centerLeft,
             child: Container(
-              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-              padding: EdgeInsets.symmetric(horizontal: open ? 16 : 14, vertical: 10),
+              constraints: BoxConstraints(minHeight: small ? 38 : 48, minWidth: small ? 38 : 48),
+              padding: small
+                  ? EdgeInsets.symmetric(horizontal: open ? 13 : 10, vertical: 6)
+                  : EdgeInsets.symmetric(horizontal: open ? 16 : 14, vertical: 10),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center, // when it is stretched
@@ -236,7 +242,7 @@ class PillButton extends StatelessWidget {
                     AnimatedSwitcher(
                       duration: Motion.normal,
                       transitionBuilder: (child, t) => ScaleTransition(scale: t, child: child),
-                      child: Icon(icon, key: ValueKey(icon), size: 20, color: fg),
+                      child: Icon(icon, key: ValueKey(icon), size: small ? 18 : 20, color: fg),
                     ),
                   if (open) ...[
                     if (leading != null || icon != null) const SizedBox(width: 8),

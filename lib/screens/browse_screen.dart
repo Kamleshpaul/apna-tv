@@ -444,13 +444,13 @@ class _BrowseScreenState extends State<BrowseScreen> {
 
     if (isTv) {
       return Padding(
-        padding: EdgeInsets.fromLTRB(gutter, 20, gutter, 0),
+        padding: EdgeInsets.fromLTRB(gutter, 20, 0, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             title,
             const SizedBox(height: 12),
-            _sourceRow(state, EdgeInsets.zero),
+            _sourceRow(state, EdgeInsets.only(right: gutter)),
             const SizedBox(height: 14),
             Expanded(
               child: Row(
@@ -484,8 +484,9 @@ class _BrowseScreenState extends State<BrowseScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 24),
-                  Expanded(child: _gridArea(state, filtered, const EdgeInsets.only(bottom: 24))),
+                  const SizedBox(width: 12),
+                  // Room on every side for the card that grows under the remote.
+                  Expanded(child: _gridArea(state, filtered, EdgeInsets.fromLTRB(12, 8, gutter, 24))),
                 ],
               ),
             ),

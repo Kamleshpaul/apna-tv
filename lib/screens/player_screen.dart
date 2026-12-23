@@ -12,6 +12,7 @@ import '../widgets/channel_card.dart';
 import '../widgets/channel_menu.dart';
 import '../widgets/glass.dart';
 import '../widgets/motion.dart';
+import '../widgets/number_entry.dart';
 import '../widgets/pressable.dart';
 import '../widgets/show_picture.dart';
 
@@ -44,29 +45,6 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   static const _tuneDelay = Duration(milliseconds: 300);
   static const _digitDelay = Duration(milliseconds: 1500);
   static const _noticeFor = Duration(milliseconds: 2500);
-
-  static final _digitKeys = <LogicalKeyboardKey, String>{
-    LogicalKeyboardKey.digit0: '0',
-    LogicalKeyboardKey.digit1: '1',
-    LogicalKeyboardKey.digit2: '2',
-    LogicalKeyboardKey.digit3: '3',
-    LogicalKeyboardKey.digit4: '4',
-    LogicalKeyboardKey.digit5: '5',
-    LogicalKeyboardKey.digit6: '6',
-    LogicalKeyboardKey.digit7: '7',
-    LogicalKeyboardKey.digit8: '8',
-    LogicalKeyboardKey.digit9: '9',
-    LogicalKeyboardKey.numpad0: '0',
-    LogicalKeyboardKey.numpad1: '1',
-    LogicalKeyboardKey.numpad2: '2',
-    LogicalKeyboardKey.numpad3: '3',
-    LogicalKeyboardKey.numpad4: '4',
-    LogicalKeyboardKey.numpad5: '5',
-    LogicalKeyboardKey.numpad6: '6',
-    LogicalKeyboardKey.numpad7: '7',
-    LogicalKeyboardKey.numpad8: '8',
-    LogicalKeyboardKey.numpad9: '9',
-  };
 
   static final _selectKeys = {
     LogicalKeyboardKey.select,
@@ -706,7 +684,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       return KeyEventResult.handled;
     }
 
-    final digit = _digitKeys[key];
+    final digit = digitKeys[key];
     if (digit != null) {
       if (isDown && _openListKind == _ListKind.none && _digitBuffer.length < 4) _onDigit(digit);
       return KeyEventResult.handled;
@@ -1020,14 +998,15 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   Widget _controlsPanel(AppState appState, Channel channel, PlayerState state, double gutter) {
     final favourite = appState.isFavourite(channel.id);
     final playing = state.status == PlayerStatus.playing;
+    if (_isTv) return _tvPanel(channel, state, gutter, _buttons(appState, favourite, playing, state));
     return SafeArea(
       top: false,
-      minimum: EdgeInsets.fromLTRB(_isTv ? gutter : 12, 0, _isTv ? gutter : 12, _isTv ? 28 : 12),
+      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       child: Glass(
         radius: 36,
         shade: 0.5, // readable above any picture
         child: Padding(
-          padding: EdgeInsets.all(_isTv ? 22 : 16),
+          padding: const EdgeInsets.all(16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1050,77 +1029,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                 child: KeyedSubtree(key: ValueKey(channel.id), child: _details(channel, state)),
               ),
               const SizedBox(height: 14),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 10,
-                  children: [
-                    PillButton(
-                      key: const ValueKey('play-pause-button'),
-                      focusNode: _playPauseFocus,
-                      label: playing ? 'Pause' : 'Play',
-                      round: true,
-                      icon: playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
-                      primary: true,
-                      onTap: _togglePlayPause,
-                    ),
-                    PillButton(
-                      key: const ValueKey('favourite-button'),
-                      focusNode: _favouriteFocus,
-                      label: favourite ? 'Favourited' : 'Favourite',
-                      round: true,
-                      leading: (color) => Heart(filled: favourite, color: favourite ? Tok.live : color),
-                      onTap: _toggleFavourite,
-                    ),
-                    PillButton(
-                      key: const ValueKey('quality-button'),
-                      focusNode: _qualityFocus,
-                      label: 'Quality: ${appState.settings.quality.label}',
-                      icon: CupertinoIcons.slider_horizontal_3,
-                      onTap: () => _openList(_ListKind.quality),
-                    ),
-                    PillButton(
-                      key: const ValueKey('fit-fill-button'),
-                      focusNode: _fillFocus,
-                      label: _fill ? 'Fill' : 'Fit',
-                      round: true,
-                      icon: _fill
-                          ? CupertinoIcons.arrow_down_right_arrow_up_left
-                          : CupertinoIcons.arrow_up_left_arrow_down_right,
-                      onTap: _toggleFill,
-                    ),
-                    PillButton(
-                      key: const ValueKey('number-button'),
-                      focusNode: _numberFocus,
-                      label: 'Channel number',
-                      round: true,
-                      icon: CupertinoIcons.number,
-                      onTap: () => unawaited(_editNumber()),
-                    ),
-                    if (state.audioTracks.length > 1)
-                      PillButton(
-                        key: const ValueKey('audio-button'),
-                        focusNode: _audioFocus,
-                        label: 'Audio',
-                        round: true,
-                        icon: CupertinoIcons.music_note,
-                        onTap: () => _openList(_ListKind.audio),
-                      ),
-                    if (state.hasCaptions)
-                      PillButton(
-                        key: const ValueKey('captions-button'),
-                        focusNode: _captionsFocus,
-                        label: 'Captions',
-                        round: true,
-                        icon: CupertinoIcons.captions_bubble,
-                        selected: state.captionsOn,
-                        onTap: _toggleCaptions,
-                      ),
-                  ],
-                ),
-              ),
+              _buttons(appState, favourite, playing, state),
             ],
           ),
         ),
@@ -1128,17 +1037,164 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     );
   }
 
-  /// Who is on, what is on and what comes next.
+  Widget _buttons(AppState appState, bool favourite, bool playing, PlayerState state) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    clipBehavior: Clip.none,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: _isTv ? 8 : 10,
+      children: [
+        PillButton(
+          small: _isTv,
+          key: const ValueKey('play-pause-button'),
+          focusNode: _playPauseFocus,
+          label: playing ? 'Pause' : 'Play',
+          round: true,
+          icon: playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
+          primary: true,
+          onTap: _togglePlayPause,
+        ),
+        PillButton(
+          small: _isTv,
+          key: const ValueKey('favourite-button'),
+          focusNode: _favouriteFocus,
+          label: favourite ? 'Favourited' : 'Favourite',
+          round: true,
+          leading: (color) => Heart(filled: favourite, color: favourite ? Tok.live : color),
+          onTap: _toggleFavourite,
+        ),
+        PillButton(
+          small: _isTv,
+          key: const ValueKey('quality-button'),
+          focusNode: _qualityFocus,
+          round: _isTv,
+          label: 'Quality: ${appState.settings.quality.label}',
+          icon: CupertinoIcons.slider_horizontal_3,
+          onTap: () => _openList(_ListKind.quality),
+        ),
+        PillButton(
+          small: _isTv,
+          key: const ValueKey('fit-fill-button'),
+          focusNode: _fillFocus,
+          label: _fill ? 'Fill' : 'Fit',
+          round: true,
+          icon: _fill ? CupertinoIcons.arrow_down_right_arrow_up_left : CupertinoIcons.arrow_up_left_arrow_down_right,
+          onTap: _toggleFill,
+        ),
+        PillButton(
+          small: _isTv,
+          key: const ValueKey('number-button'),
+          focusNode: _numberFocus,
+          label: 'Channel number',
+          round: true,
+          icon: CupertinoIcons.number,
+          onTap: () => unawaited(_editNumber()),
+        ),
+        if (state.audioTracks.length > 1)
+          PillButton(
+            small: _isTv,
+            key: const ValueKey('audio-button'),
+            focusNode: _audioFocus,
+            label: 'Audio',
+            round: true,
+            icon: CupertinoIcons.music_note,
+            onTap: () => _openList(_ListKind.audio),
+          ),
+        if (state.hasCaptions)
+          PillButton(
+            small: _isTv,
+            key: const ValueKey('captions-button'),
+            focusNode: _captionsFocus,
+            label: 'Captions',
+            round: true,
+            icon: CupertinoIcons.captions_bubble,
+            selected: state.captionsOn,
+            onTap: _toggleCaptions,
+          ),
+      ],
+    ),
+  );
+
+  /// A low strip that leaves the picture free: who is on beside the buttons, what is on below.
+  Widget _tvPanel(Channel channel, PlayerState state, double gutter, Widget buttons) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final now = channel.nowAt(nowMs);
+    final next = channel.nextAt(nowMs);
+    final soft = Colors.white.withValues(alpha: 0.78);
+    Widget line(String text, TextStyle style) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 24),
+      child: Glass(
+        radius: 24,
+        shade: 0.68, // readable above any picture
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  SizedBox(width: 64, height: 38, child: _logo(channel)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        line(channel.name, const TextStyle(fontSize: 17, height: 1.2, fontWeight: FontWeight.w700)),
+                        line(_about(channel, state), TextStyle(fontSize: 12, color: soft)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 3,
+                    child: Align(alignment: Alignment.centerRight, child: buttons),
+                  ),
+                ],
+              ),
+              if (now != null) ...[const SizedBox(height: 9), ProgressLine(now.progressAt(nowMs))],
+              if (now != null || next != null) ...[
+                const SizedBox(height: 7),
+                Row(
+                  children: [
+                    if (now != null)
+                      Expanded(
+                        flex: 3,
+                        child: line(
+                          'Now: ${now.title}  ·  until ${_timeText(now.endMs)}',
+                          const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    if (now != null && next != null) const SizedBox(width: 20),
+                    if (next != null)
+                      Expanded(
+                        flex: 2,
+                        child: line('Next: ${next.title}  ·  ${_timeText(next.startMs)}', TextStyle(fontSize: 13, color: soft)),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _about(Channel channel, PlayerState state) => [
+    channel.source.label,
+    if (channel.number != null) 'Ch ${channel.number}',
+    if (state.videoHeight > 0) '${state.videoHeight}p',
+  ].join(' · ');
+
+  /// Who is on, what is on and what comes next, on a phone.
   Widget _details(Channel channel, PlayerState state) {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final now = channel.nowAt(nowMs);
     final next = channel.nextAt(nowMs);
     final soft = Colors.white.withValues(alpha: 0.72);
-    final metadata = <String>[
-      channel.source.label,
-      if (channel.number != null) 'Ch ${channel.number}',
-      if (state.videoHeight > 0) '${state.videoHeight}p',
-    ].join(' · ');
+    final metadata = _about(channel, state);
     Widget line(String text, String time, TextStyle style) => Row(
       children: [
         Expanded(
@@ -1154,7 +1210,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       children: [
         Row(
           children: [
-            SizedBox(width: _isTv ? 100 : 78, height: _isTv ? 56 : 44, child: _logo(channel)),
+            SizedBox(width: 78, height: 44, child: _logo(channel)),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -1165,8 +1221,8 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                     channel.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: _isTv ? 26 : 20,
+                    style: const TextStyle(
+                      fontSize: 20,
                       height: 1.2,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.3,

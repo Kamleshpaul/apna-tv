@@ -14,6 +14,7 @@ import 'services/jio/jio_client.dart';
 import 'services/net.dart';
 import 'services/store.dart';
 import 'services/tv_player.dart';
+import 'services/updater.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -39,11 +40,13 @@ Future<void> main() async {
   }
   final dirs = await Future.wait([getApplicationSupportDirectory(), getApplicationCacheDirectory()]);
   final store = Store(dirs[0]);
+  final isTv = onDesktop || await _isTelevision();
   final state = AppState(
     net: Net(Directory(p.join(dirs[1].path, 'sources'))),
     store: store,
-    isTv: onDesktop || await _isTelevision(),
+    isTv: isTv,
     jio: JioClient(),
+    updater: onDesktop ? null : Updater(isTv: isTv, dir: dirs[1]),
     settings: await store.load(),
   );
   runApp(AppScope(state: state, child: const ApnaTvApp()));
