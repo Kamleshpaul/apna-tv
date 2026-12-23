@@ -1,7 +1,9 @@
 import 'dart:math';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
+import 'glass.dart';
 import 'theme.dart';
 
 /// How things move in the app: quick to answer, soft to stop.
@@ -274,7 +276,7 @@ class ProgressLine extends StatelessWidget {
 
 /// A heart that jumps when it is filled.
 class Heart extends StatelessWidget {
-  const Heart({super.key, required this.filled, this.size = 20, this.color = Tok.accent, this.showEmpty = true});
+  const Heart({super.key, required this.filled, this.size = 20, this.color = Tok.live, this.showEmpty = true});
   final bool filled;
   final double size;
   final Color color;
@@ -287,16 +289,16 @@ class Heart extends StatelessWidget {
     switchInCurve: Curves.elasticOut,
     transitionBuilder: (child, t) => ScaleTransition(scale: t, child: child),
     child: filled
-        ? Icon(Icons.favorite, key: const ValueKey(true), size: size, color: color)
+        ? Icon(CupertinoIcons.heart_fill, key: const ValueKey(true), size: size, color: color)
         : showEmpty
-        ? Icon(Icons.favorite_border, key: const ValueKey(false), size: size, color: color)
+        ? Icon(CupertinoIcons.heart, key: const ValueKey(false), size: size, color: color)
         : SizedBox.square(key: const ValueKey(false), dimension: size),
   );
 }
 
 /// Rings that spread from [child] like a signal while a channel is being tuned.
 class SignalRings extends StatefulWidget {
-  const SignalRings({super.key, required this.size, required this.child, this.color = Tok.accent});
+  const SignalRings({super.key, required this.size, required this.child, this.color = Colors.white});
   final double size;
   final Widget child;
   final Color color;
@@ -442,11 +444,9 @@ class Notice extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 84,
-                height: 84,
-                decoration: const BoxDecoration(color: Tok.surface, shape: BoxShape.circle),
-                child: Icon(icon, size: 36, color: Tok.accent),
+              Glass(
+                radius: 42,
+                child: SizedBox.square(dimension: 84, child: Icon(icon, size: 36, color: Tok.text)),
               ),
               const SizedBox(height: 20),
               if (title != null) ...[

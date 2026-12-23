@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
@@ -69,7 +70,7 @@ class _FavouritesPageState extends State<FavouritesPage> {
             onFocusChange: _onScopeFocusChange,
             child: favourites.isEmpty
                 ? Notice(
-                    icon: Icons.favorite_border_rounded,
+                    icon: CupertinoIcons.heart,
                     text: state.isTv
                         ? 'Hold OK on a channel to add it to favourites.'
                         : 'Long-press a channel to add it to favourites.',

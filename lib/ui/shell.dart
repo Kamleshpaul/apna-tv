@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,6 +7,7 @@ import '../core/models.dart';
 import 'browse_page.dart';
 import 'channel_widgets.dart';
 import 'favourites_page.dart';
+import 'glass.dart';
 import 'home_page.dart';
 import 'logo.dart';
 import 'motion.dart';
@@ -15,8 +17,8 @@ import 'settings_page.dart';
 import 'theme.dart';
 
 const _labels = ['Home', 'Browse', 'Search', 'Favourites', 'Settings'];
-const _icons = [Icons.home_outlined, Icons.grid_view, Icons.search, Icons.favorite_border, Icons.settings_outlined];
-const _selectedIcons = [Icons.home, Icons.grid_view_rounded, Icons.search, Icons.favorite, Icons.settings];
+const _icons = [CupertinoIcons.house, CupertinoIcons.square_grid_2x2, CupertinoIcons.search, CupertinoIcons.heart, CupertinoIcons.gear_alt];
+const _selectedIcons = [CupertinoIcons.house_fill, CupertinoIcons.square_grid_2x2_fill, CupertinoIcons.search, CupertinoIcons.heart_fill, CupertinoIcons.gear_alt_fill];
 
 class Shell extends StatefulWidget {
   const Shell({super.key});
@@ -27,14 +29,13 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   int _index = 0;
   final List<int> _built = [0];
-  bool _railExpanded = false;
   bool _resumeDone = false;
   bool _resumeScheduled = false;
   Source? _browseSource;
   int _browseRequest = 0;
 
   late final AppState _state;
-  late final List<FocusNode> _railNodes;
+  late final List<FocusNode> _menuNodes;
   late final List<FocusScopeNode> _pageScopes;
 
   /// Resume only applies to the setting as it was at startup; turning it on
@@ -46,31 +47,22 @@ class _ShellState extends State<Shell> {
     super.initState();
     _state = AppScope.read(context);
     _resumeAtStart = _state.settings.resumeLast;
-    _railNodes = [for (var i = 0; i < 5; i++) FocusNode(debugLabel: 'rail:$i')];
+    _menuNodes = [for (var i = 0; i < 5; i++) FocusNode(debugLabel: 'menu:$i')];
     _pageScopes = [for (var i = 0; i < 5; i++) FocusScopeNode(debugLabel: 'page:$i')];
     _state.addListener(_maybeResume);
-    FocusManager.instance.addListener(_onFocusChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeResume());
   }
 
   @override
   void dispose() {
     _state.removeListener(_maybeResume);
-    FocusManager.instance.removeListener(_onFocusChanged);
-    for (final n in _railNodes) {
+    for (final n in _menuNodes) {
       n.dispose();
     }
     for (final n in _pageScopes) {
       n.dispose();
     }
     super.dispose();
-  }
-
-  void _onFocusChanged() {
-    if (!mounted) return;
-    final pf = FocusManager.instance.primaryFocus;
-    final expanded = pf != null && _railNodes.contains(pf);
-    if (expanded != _railExpanded) setState(() => _railExpanded = expanded);
   }
 
   void _maybeResume() {
@@ -132,13 +124,19 @@ class _ShellState extends State<Shell> {
     _focusFirstIn(i);
   }
 
-  void _focusFirstIn(int i) {
-    for (final node in _pageScopes[i].traversalDescendants) {
-      if (node.context == null) continue;
-      if (_isTv && _insideTextField(node.context!)) continue;
-      node.requestFocus();
-      return;
-    }
+  /// Focuses the item at the top left of a page.
+  void _focusFirstIn(int i, {bool fields = false}) {
+    final nodes = [
+      for (final node in _pageScopes[i].traversalDescendants)
+        if (node.context case final at? when fields || !_isTv || !_insideTextField(at)) node,
+    ];
+    if (nodes.isEmpty) return;
+    nodes
+        .reduce((a, b) {
+          final down = b.rect.top - a.rect.top;
+          return down < -2 || (down < 2 && b.rect.left < a.rect.left) ? b : a;
+        })
+        .requestFocus();
   }
 
   static bool _insideTextField(BuildContext context) {
@@ -159,7 +157,7 @@ class _ShellState extends State<Shell> {
 
   KeyEventResult _onContentKey(FocusNode node, KeyEvent event) {
     if (!_isTv) return KeyEventResult.ignored;
-    if (event.logicalKey != LogicalKeyboardKey.arrowLeft) {
+    if (event.logicalKey != LogicalKeyboardKey.arrowUp) {
       return KeyEventResult.ignored;
     }
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
@@ -169,22 +167,20 @@ class _ShellState extends State<Shell> {
     if (primary == null || primary == node || primary.context == null) {
       return KeyEventResult.ignored;
     }
-    if (_railNodes.contains(primary)) return KeyEventResult.ignored;
-    if (_insideTextField(primary.context!)) return KeyEventResult.ignored;
+    if (_menuNodes.contains(primary)) return KeyEventResult.ignored;
     final scope = _pageScopes[_index];
     final focused = primary.rect;
     if (focused.isEmpty) return KeyEventResult.ignored;
-    // If another focusable item in this page sits to the left (overlapping
-    // vertically), let normal directional focus move to it.
+    // If another focusable item in this page is above this one, let normal directional focus move to it.
     for (final candidate in scope.traversalDescendants) {
       if (candidate == primary || candidate.context == null) continue;
       final r = candidate.rect;
       if (r.isEmpty) continue;
-      if (r.right <= focused.left + 2 && r.top < focused.bottom && r.bottom > focused.top) {
+      if (r.bottom <= focused.top + 2) {
         return KeyEventResult.ignored;
       }
     }
-    _railNodes[_index].requestFocus();
+    _menuNodes[_index].requestFocus();
     return KeyEventResult.handled;
   }
 
@@ -224,116 +220,115 @@ class _ShellState extends State<Shell> {
     );
   }
 
-  static const _railItem = 60.0;
-  static const _railGap = 8.0;
+  /// Down goes back to where the page was left, Left and Right stay in the menu.
+  KeyEventResult _onMenuKey(FocusNode _, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final at = _menuNodes.indexWhere((n) => n.hasPrimaryFocus);
+    if (at < 0) return KeyEventResult.ignored;
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.arrowRight:
+        final next = at + (event.logicalKey == LogicalKeyboardKey.arrowLeft ? -1 : 1);
+        if (next >= 0 && next < _menuNodes.length) _menuNodes[next].requestFocus();
+      case LogicalKeyboardKey.arrowDown:
+        final last = _pageScopes[_index].focusedChild;
+        if (last != null && last is! FocusScopeNode && last.context != null && last.canRequestFocus) {
+          last.requestFocus();
+        } else {
+          _focusFirstIn(_index, fields: true);
+        }
+      case LogicalKeyboardKey.arrowUp:
+        break;
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
 
-  Widget _rail() {
-    return AnimatedContainer(
-      duration: Motion.normal,
-      curve: Motion.curve,
-      width: _railExpanded ? 224 : 84,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Tok.surface,
-            Tok.surface.withValues(alpha: _railExpanded ? 0.9 : 0.55),
-          ],
-        ),
-      ),
-      child: SafeArea(
-        right: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 20),
-            Padding(
-              padding: const EdgeInsets.only(left: 19),
-              child: Row(
-                children: [
-                  const LogoMark(size: 46),
-                  if (_railExpanded)
-                    const Flexible(
-                      child: Padding(
-                        padding: EdgeInsets.only(left: 14, top: 4),
-                        child: Entrance(offset: Offset(-14, 0), child: Wordmark(width: 92)),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Stack(
-                children: [
-                  // One highlight for all items, so it travels from page to page.
-                  AnimatedPositioned(
-                    duration: const Duration(milliseconds: 380),
-                    curve: Curves.easeOutBack,
-                    left: 0,
-                    right: 0,
-                    top: _index * (_railItem + _railGap),
-                    height: _railItem,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: Tok.accentFill,
-                        borderRadius: BorderRadius.circular(Tok.radius),
-                      ),
-                    ),
-                  ),
-                  Column(
+  /// The television's menu: a bar of glass along the top.
+  Widget _menu() {
+    const width = 126.0, height = 46.0;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(Tok.gutter(true), 20, Tok.gutter(true), 6),
+      child: Row(
+        children: [
+          const LogoMark(size: 46),
+          const SizedBox(width: 22),
+          Focus(
+            canRequestFocus: false,
+            onKeyEvent: _onMenuKey,
+            child: Glass(
+              radius: 28,
+              child: Padding(
+                padding: const EdgeInsets.all(5),
+                child: SizedBox(
+                  width: width * 5,
+                  height: height,
+                  child: Stack(
                     children: [
-                      for (var i = 0; i < 5; i++)
-                        Padding(
-                          padding: EdgeInsets.only(bottom: i == 4 ? 0 : _railGap),
-                          child: Pressable(
-                            focusNode: _railNodes[i],
-                            label: _labels[i],
-                            selected: i == _index,
-                            scale: 1.0,
-                            onTap: () => _goToIndex(i),
-                            onFocus: () {
-                              if (!_railExpanded) setState(() => _railExpanded = true);
-                            },
-                            builder: (context, focused) => _railEntry(i, focused),
-                          ),
+                      // One highlight for all items, so it travels from page to page.
+                      AnimatedPositioned(
+                        duration: const Duration(milliseconds: 380),
+                        curve: Curves.easeOutBack,
+                        left: _index * width,
+                        width: width,
+                        height: height,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(gradient: Tok.fill, borderRadius: BorderRadius.circular(23)),
                         ),
+                      ),
+                      Row(
+                        children: [
+                          for (var i = 0; i < 5; i++)
+                            SizedBox(
+                              width: width,
+                              height: height,
+                              child: Pressable(
+                                focusNode: _menuNodes[i],
+                                label: _labels[i],
+                                selected: i == _index,
+                                scale: 1,
+                                radius: 23,
+                                glow: false,
+                                onTap: () => _goToIndex(i),
+                                builder: (context, focused) => _menuEntry(i, focused),
+                              ),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
-                ],
+                ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _railEntry(int i, bool focused) {
+  Widget _menuEntry(int i, bool focused) {
     final selected = i == _index;
-    final color = selected ? Tok.onAccent : (focused ? Tok.text : Tok.muted);
+    final color = selected ? Tok.onFill : Tok.text;
     return AnimatedContainer(
       duration: Motion.quick,
-      height: _railItem,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: focused && !selected ? 0.1 : 0),
-        borderRadius: BorderRadius.circular(Tok.radius),
+        color: Colors.white.withValues(alpha: focused && !selected ? 0.2 : 0),
+        borderRadius: BorderRadius.circular(23),
       ),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          SizedBox(width: 64, child: Icon(selected ? _selectedIcons[i] : _icons[i], size: 26, color: color)),
-          if (_railExpanded)
-            Expanded(
-              child: Entrance(
-                offset: const Offset(-10, 0),
-                child: Text(
-                  _labels[i],
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: color, fontSize: 17, fontWeight: FontWeight.w600),
-                ),
-              ),
+          Icon(selected ? _selectedIcons[i] : _icons[i], size: 19, color: color),
+          const SizedBox(width: 7),
+          Flexible(
+            child: Text(
+              _labels[i],
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: color, fontSize: 15, fontWeight: FontWeight.w600),
             ),
+          ),
         ],
       ),
     );
@@ -354,9 +349,9 @@ class _ShellState extends State<Shell> {
           children: [
             const Positioned.fill(child: _AmbientGlow()),
             if (isTv)
-              Row(
+              Column(
                 children: [
-                  _rail(),
+                  _menu(),
                   Expanded(child: _content()),
                 ],
               )
@@ -382,18 +377,43 @@ class _AmbientGlow extends StatelessWidget {
         tween: ColorTween(end: color),
         duration: const Duration(milliseconds: 700),
         curve: Curves.easeOut,
-        builder: (context, color, _) => DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              center: const Alignment(0.5, -1.1),
-              radius: 1.25,
-              colors: [color!.withValues(alpha: 0.6), color.withValues(alpha: 0)],
-            ),
-          ),
-        ),
+        builder: (context, color, _) => CustomPaint(painter: _GlowPainter(color!), size: Size.infinite),
       ),
     ),
   );
+}
+
+/// Two lights, so that the glass above them has something to play with.
+class _GlowPainter extends CustomPainter {
+  const _GlowPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final hsl = HSLColor.fromColor(color);
+    void light(Offset at, double reach, Color c, double alpha) {
+      final circle = Rect.fromCircle(center: Offset(size.width * at.dx, size.height * at.dy), radius: reach);
+      canvas.drawRect(
+        Offset.zero & size,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              c.withValues(alpha: alpha),
+              c.withValues(alpha: alpha * 0.35),
+              c.withValues(alpha: 0),
+            ],
+            stops: const [0, 0.5, 1],
+          ).createShader(circle),
+      );
+    }
+
+    final reach = size.longestSide * 0.62;
+    light(const Offset(0.8, 0.06), reach, color, 0.75);
+    light(const Offset(0.02, 0.2), reach * 0.75, hsl.withHue((hsl.hue + 48) % 360).toColor(), 0.42);
+  }
+
+  @override
+  bool shouldRepaint(_GlowPainter old) => old.color != color;
 }
 
 /// Lets a page rise into place each time it is opened, and keeps its state in between.
@@ -459,11 +479,7 @@ class PhoneNav extends StatelessWidget {
                 scale: selected ? 1.12 : 1,
                 duration: Motion.normal,
                 curve: Motion.spring,
-                child: Icon(
-                  selected ? _selectedIcons[i] : _icons[i],
-                  size: 23,
-                  color: selected ? Tok.accent : Tok.muted,
-                ),
+                child: Icon(selected ? _selectedIcons[i] : _icons[i], size: 23, color: selected ? Tok.text : Colors.white.withValues(alpha: 0.75)),
               ),
               const SizedBox(height: 4),
               AnimatedDefaultTextStyle(
@@ -472,7 +488,7 @@ class PhoneNav extends StatelessWidget {
                   fontSize: 11,
                   letterSpacing: 0,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected ? Tok.accent : Tok.muted,
+                  color: selected ? Tok.text : Colors.white.withValues(alpha: 0.75),
                 ),
                 child: Text(_labels[i], maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
@@ -489,7 +505,7 @@ class PhoneNav extends StatelessWidget {
       gradient: LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Tok.bg.withValues(alpha: 0), Tok.bg],
+        colors: [Tok.bg.withValues(alpha: 0), Tok.bg.withValues(alpha: 0.8)],
       ),
     ),
     child: SafeArea(
@@ -499,37 +515,40 @@ class PhoneNav extends StatelessWidget {
         maxScaleFactor: 1.2,
         child: Center(
           heightFactor: 1,
-          child: Container(
+          child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
-            height: 66,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1A2026),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
-              boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 24, offset: Offset(0, 8))],
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: Stack(
-                children: [
-                  AnimatedAlign(
-                    duration: const Duration(milliseconds: 380),
-                    curve: Curves.easeOutBack,
-                    alignment: Alignment(-1 + selectedIndex * 0.5, 0),
-                    child: FractionallySizedBox(
-                      widthFactor: 0.2,
-                      child: Container(
-                        height: 54,
-                        decoration: BoxDecoration(
-                          color: Tok.accent.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(18),
+            child: Glass(
+              radius: 33,
+              blur: true,
+              shade: 0.6,
+              child: SizedBox(
+                height: 66,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Stack(
+                      children: [
+                        AnimatedAlign(
+                          duration: const Duration(milliseconds: 380),
+                          curve: Curves.easeOutBack,
+                          alignment: Alignment(-1 + selectedIndex * 0.5, 0),
+                          child: FractionallySizedBox(
+                            widthFactor: 0.2,
+                            child: Container(
+                              height: 54,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(27),
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
+                        Row(children: [for (var i = 0; i < 5; i++) _item(context, i)]),
+                      ],
                     ),
                   ),
-                  Row(children: [for (var i = 0; i < 5; i++) _item(context, i)]),
-                ],
+                ),
               ),
             ),
           ),

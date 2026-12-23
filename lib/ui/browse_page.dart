@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
@@ -373,7 +374,7 @@ class _BrowsePageState extends State<BrowsePage> {
               constraints: const BoxConstraints(minHeight: 52),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: selected ? Tok.accent : Colors.white.withValues(alpha: focused ? 0.16 : 0.05),
+                color: selected ? Colors.white : Colors.white.withValues(alpha: focused ? 0.16 : 0.05),
                 borderRadius: BorderRadius.circular(Tok.radius),
               ),
               child: Row(
@@ -384,17 +385,17 @@ class _BrowsePageState extends State<BrowsePage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: selected ? Tok.onAccent : Tok.text,
+                        color: selected ? Tok.onFill : Tok.text,
                         fontSize: 15,
                         fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text(_fmtCount(o.count), style: TextStyle(color: selected ? Tok.onAccent : Tok.muted, fontSize: 13)),
+                  Text(_fmtCount(o.count), style: TextStyle(color: selected ? Tok.onFill : Tok.muted, fontSize: 13)),
                   if (selected) ...[
                     const SizedBox(width: 6),
-                    const Icon(Icons.check_rounded, size: 18, color: Tok.onAccent),
+                    const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Tok.onFill),
                   ],
                 ],
               ),
@@ -407,14 +408,14 @@ class _BrowsePageState extends State<BrowsePage> {
 
   Widget _regionButton(AppState state) {
     final label = '$_regionKind: ${_region.isEmpty ? _allRegions : state.regionName(_region)}';
-    return PillButton(label: label, icon: Icons.language, focusNode: _regionFocus, onTap: _pickRegion);
+    return PillButton(label: label, icon: CupertinoIcons.globe, focusNode: _regionFocus, onTap: _pickRegion);
   }
 
   Widget _gridArea(AppState state, List<Channel> filtered, EdgeInsets padding) {
     if (state.loading && state.channels.isEmpty) return ChannelGrid(channels: null, padding: padding);
     if (filtered.isEmpty) {
       return Notice(
-        icon: Icons.filter_alt_off_outlined,
+        icon: CupertinoIcons.line_horizontal_3_decrease_circle,
         text: 'No channels match these filters.',
         action: PillButton(
           label: 'Clear filters',
@@ -534,7 +535,7 @@ class _RegionPicker extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 52),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: isSelected ? Tok.accent : Colors.white.withValues(alpha: focused ? 0.16 : 0.05),
+            color: isSelected ? Colors.white : Colors.white.withValues(alpha: focused ? 0.16 : 0.05),
             borderRadius: BorderRadius.circular(Tok.radius),
           ),
           child: Row(
@@ -545,7 +546,7 @@ class _RegionPicker extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: isSelected ? Tok.onAccent : Tok.text,
+                    color: isSelected ? Tok.onFill : Tok.text,
                     fontSize: 16,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   ),
@@ -553,11 +554,11 @@ class _RegionPicker extends StatelessWidget {
               ),
               Text(
                 _fmtCount(option.count),
-                style: TextStyle(color: isSelected ? Tok.onAccent : Tok.muted, fontSize: 13),
+                style: TextStyle(color: isSelected ? Tok.onFill : Tok.muted, fontSize: 13),
               ),
               if (isSelected) ...[
                 const SizedBox(width: 6),
-                const Icon(Icons.check_rounded, size: 18, color: Tok.onAccent),
+                const Icon(CupertinoIcons.checkmark_alt, size: 18, color: Tok.onFill),
               ],
             ],
           ),

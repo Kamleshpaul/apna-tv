@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 abstract final class Tok {
-  static const bg = Color(0xFF0B0E11);
-  static const surface = Color(0xFF161B20);
-  static const surfaceHigh = Color(0xFF242C33);
+  static const bg = Color(0xFF000000);
+  static const surface = Color(0xFF141417);
+  static const surfaceHigh = Color(0xFF26262B);
   static const text = Color(0xFFF4F6F6);
-  static const muted = Color(0xFFA3AEB4);
+  static const muted = Color(0xFFAEB1B8);
   static const accent = Color(0xFFF6B546);
   static const accentDeep = Color(0xFFF09A2E);
   static const onAccent = Color(0xFF1C1200);
@@ -14,6 +14,11 @@ abstract final class Tok {
 
   static const accentFill = LinearGradient(
     begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFFFCB66), accentDeep]);
+
+  /// What is chosen or most important is white, with black on it.
+  static const fill = LinearGradient(
+    begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Colors.white, Color(0xFFDCDFE6)]);
+  static const onFill = Color(0xFF0A0A0C);
 
   /// Side gutter; televisions need room for overscan.
   static double gutter(bool isTv) => isTv ? 48 : 18;
@@ -26,7 +31,7 @@ abstract final class Tok {
     for (final unit in name.codeUnits) {
       h = (h * 31 + unit) & 0x3fffffff;
     }
-    return HSLColor.fromAHSL(1, _hues[h % _hues.length], 0.48, 0.32);
+    return HSLColor.fromAHSL(1, _hues[h % _hues.length], 0.62, 0.42);
   }
 
   static Color tint(String name) => _hue(name).toColor();
@@ -37,8 +42,8 @@ abstract final class Tok {
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: [
-        base.withLightness(lit ? 0.42 : 0.31).toColor(),
-        base.withHue((base.hue + 26) % 360).withLightness(lit ? 0.24 : 0.16).toColor(),
+        base.withLightness(lit ? 0.5 : 0.4).toColor(),
+        base.withHue((base.hue + 26) % 360).withLightness(lit ? 0.3 : 0.2).toColor(),
       ],
     );
   }
@@ -56,9 +61,12 @@ ThemeData appTheme() {
     scaffoldBackgroundColor: Tok.bg,
     splashFactory: NoSplash.splashFactory,
     dialogTheme: DialogThemeData(
-      backgroundColor: Tok.surface,
+      backgroundColor: const Color(0xF21C1C21),
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(30),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+      ),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: Tok.surface,

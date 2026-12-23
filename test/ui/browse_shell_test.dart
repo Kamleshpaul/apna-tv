@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -321,41 +322,37 @@ Future<void> _systemBack(WidgetTester tester) async {
 
 void main() {
   testWidgets(
-    'TV: Watch focused at start, Left reaches rail current page, Right returns, OK opens page',
+    'TV: Watch focused at start, Up reaches the menu, Down returns, OK opens a page',
     (tester) async {
       await _pumpShell(tester, isTv: true, size: const Size(960, 540));
       expect(find.byType(PhoneNav), findsNothing);
       expect(_focusedLabel(), 'Watch');
 
-      // Left from the featured Watch button (leftmost content) goes to the rail
-      // landing on the current page (Home), and the rail widens with labels.
-      await _key(tester, LogicalKeyboardKey.arrowLeft);
+      // Up from the topmost button goes to the menu, landing on the current page (Home).
+      await _key(tester, LogicalKeyboardKey.arrowUp);
       expect(_focusedLabel(), 'Home');
-      expect(find.text('Browse'), findsWidgets);
+      await _key(tester, LogicalKeyboardKey.arrowLeft); // the end of the menu
+      expect(_focusedLabel(), 'Home');
 
-      // Down to Browse in the rail, OK opens it; focus stays on the rail entry.
-      await _key(tester, LogicalKeyboardKey.arrowDown);
+      // Right to Browse, OK opens it; focus stays in the menu.
+      await _key(tester, LogicalKeyboardKey.arrowRight);
       expect(_focusedLabel(), 'Browse');
       await _key(tester, LogicalKeyboardKey.enter);
       expect(find.text('All (8)'), findsOneWidget);
       expect(_focusedLabel(), 'Browse');
 
-      // Right goes back into the content.
-      await _key(tester, LogicalKeyboardKey.arrowRight);
-      expect(_focusInside(HomePage), isFalse);
-      expect(_focusedLabel(), isNotNull);
-      expect(
-        _focusedLabel(),
-        isNot(anyOf('Home', 'Browse', 'Search', 'Favourites', 'Settings')),
-      );
-
-      // Left again returns to the rail on the current page (Browse).
-      await _key(tester, LogicalKeyboardKey.arrowLeft);
-      await _key(tester, LogicalKeyboardKey.arrowLeft);
+      // Down into the page and further, then Up all the way back to the menu.
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(_focusedLabel(), 'All (8)');
+      await _key(tester, LogicalKeyboardKey.arrowDown);
+      expect(_focusedLabel(), isNot(anyOf('All (8)', 'Browse')));
+      for (var i = 0; i < 3 && _focusedLabel() != 'Browse'; i++) {
+        await _key(tester, LogicalKeyboardKey.arrowUp);
+      }
       expect(_focusedLabel(), 'Browse');
 
       // Back from a page goes Home and focus is restored into Home.
-      await _key(tester, LogicalKeyboardKey.arrowRight);
+      await _key(tester, LogicalKeyboardKey.arrowDown);
       expect(_focusInside(HomePage), isFalse);
       await _systemBack(tester);
       expect(_focusedLabel(), 'Watch');
@@ -367,17 +364,17 @@ void main() {
     tester,
   ) async {
     await _pumpShell(tester, isTv: true, size: const Size(960, 540));
-    await _key(tester, LogicalKeyboardKey.arrowLeft);
-    await _key(tester, LogicalKeyboardKey.arrowDown);
-    await _key(tester, LogicalKeyboardKey.arrowDown);
+    await _key(tester, LogicalKeyboardKey.arrowUp);
+    await _key(tester, LogicalKeyboardKey.arrowRight);
+    await _key(tester, LogicalKeyboardKey.arrowRight);
     expect(_focusedLabel(), 'Search');
     await _key(tester, LogicalKeyboardKey.enter);
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(TextField), findsOneWidget);
-    // Focus is still on the rail entry, not in the field (no keyboard).
+    // Focus is still on the menu entry, not in the field (no keyboard).
     expect(_focusedLabel(), 'Search');
-    // Right reaches the field when the user chooses to type.
-    await _key(tester, LogicalKeyboardKey.arrowRight);
+    // Down reaches the field when the user chooses to type.
+    await _key(tester, LogicalKeyboardKey.arrowDown);
     final ctx = FocusManager.instance.primaryFocus?.context;
     expect(ctx, isNotNull);
     var inField = ctx!.widget is EditableText;
@@ -398,15 +395,15 @@ void main() {
       size: const Size(960, 540),
       settings: const AppSettings(favourites: ['sam:1', 'sam:2']),
     );
-    await _key(tester, LogicalKeyboardKey.arrowLeft);
+    await _key(tester, LogicalKeyboardKey.arrowUp);
     for (var i = 0; i < 3; i++) {
-      await _key(tester, LogicalKeyboardKey.arrowDown);
+      await _key(tester, LogicalKeyboardKey.arrowRight);
     }
     expect(_focusedLabel(), 'Favourites');
     await _key(tester, LogicalKeyboardKey.enter);
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Alpha News'), findsWidgets);
-    await _key(tester, LogicalKeyboardKey.arrowRight);
+    await _key(tester, LogicalKeyboardKey.arrowDown);
     expect(_focusInside(ChannelCard), isTrue);
     await tester.longPress(
       find.widgetWithText(ChannelCard, 'Alpha News').first,
@@ -907,17 +904,17 @@ void main() {
       expect(tester.takeException(), isNull, reason: reason);
     }
 
-    await tapRail([Icons.grid_view], 'browse');
-    await tapRail([Icons.search], 'search');
+    await tapRail([CupertinoIcons.square_grid_2x2], 'browse');
+    await tapRail([CupertinoIcons.search], 'search');
     await tester.enterText(find.byType(TextField), 'news');
     await tester.pump(const Duration(milliseconds: 350));
     expect(tester.takeException(), isNull, reason: 'search results');
-    await tapRail([Icons.favorite_border, Icons.favorite], 'favourites');
-    await tapRail([Icons.settings_outlined, Icons.settings], 'settings');
+    await tapRail([CupertinoIcons.heart, CupertinoIcons.heart_fill], 'favourites');
+    await tapRail([CupertinoIcons.gear_alt, CupertinoIcons.gear_alt_fill], 'settings');
     for (var i = 0; i < 6; i++) {
       await _dragSettingsUp(tester);
       expect(tester.takeException(), isNull, reason: 'tv settings scroll $i');
     }
-    await tapRail([Icons.home_outlined, Icons.home], 'home again');
+    await tapRail([CupertinoIcons.house, CupertinoIcons.house_fill], 'home again');
   });
 }

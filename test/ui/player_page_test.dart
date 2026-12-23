@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -764,7 +765,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('audio-option-0')),
-        matching: find.byIcon(Icons.check_rounded),
+        matching: find.byIcon(CupertinoIcons.checkmark_alt),
       ),
       findsOneWidget,
     );

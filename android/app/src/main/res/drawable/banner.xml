@@ -7,7 +7,7 @@
     android:viewportWidth="320"
     android:viewportHeight="180">
     <path
-        android:fillColor="#0B0E11"
+        android:fillColor="#000000"
         android:pathData="M0,0h320v180h-320z" />
     <group
         android:translateX="30.39999999999999"

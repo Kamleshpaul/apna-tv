@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
@@ -97,7 +98,7 @@ class _HomePageState extends State<HomePage> {
   Widget _nothing(AppState state) {
     final failed = state.warnings.isNotEmpty;
     return Notice(
-      icon: failed ? Icons.wifi_off_rounded : Icons.live_tv_rounded,
+      icon: failed ? CupertinoIcons.wifi_slash : CupertinoIcons.tv,
       title: failed ? 'Channels could not be loaded' : 'No channels yet',
       text: failed ? 'Some sources could not be loaded.' : 'Nothing to watch yet. Try reloading.',
       action: Column(
@@ -114,7 +115,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 8),
           PillButton(
             label: 'Retry',
-            icon: Icons.refresh,
+            icon: CupertinoIcons.arrow_clockwise,
             primary: true,
             focusNode: _retryFocus,
             onTap: () => unawaited(state.refresh(force: true)),
@@ -151,24 +152,6 @@ class _HomePageState extends State<HomePage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            channel.source.label,
-            style: TextStyle(color: soft, fontSize: 13, fontWeight: FontWeight.w500),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            channel.name,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Tok.text,
-              fontSize: isTv ? 36 : 28,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.6,
-              height: 1.12,
-            ),
-          ),
-          const SizedBox(height: 12),
           if (nowP != null) ...[
             const Row(
               mainAxisSize: MainAxisSize.min,
@@ -181,14 +164,34 @@ class _HomePageState extends State<HomePage> {
                 ),
               ],
             ),
-            const SizedBox(height: 5),
-            Text(
-              nowP.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Tok.text, fontSize: 18, fontWeight: FontWeight.w600),
+            const SizedBox(height: 6),
+          ],
+          Text(
+            nowP?.title ?? channel.name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Tok.text,
+              fontSize: isTv ? 42 : 32,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -1,
+              height: 1.1,
             ),
-            const SizedBox(height: 11),
+          ),
+          const SizedBox(height: 7),
+          Wrap(
+            spacing: 10,
+            children: [
+              if (nowP != null)
+                Text(
+                  channel.name,
+                  style: const TextStyle(color: Tok.text, fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+              Text(channel.source.label, style: TextStyle(color: soft, fontSize: 16)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (nowP != null) ...[
             ProgressLine(nowP.progressAt(nowMs), height: 6),
             const SizedBox(height: 8),
             Row(
@@ -236,14 +239,14 @@ class _HomePageState extends State<HomePage> {
       children: [
         PillButton(
           label: 'Watch',
-          icon: Icons.play_arrow_rounded,
+          icon: CupertinoIcons.play_fill,
           primary: true,
           focusNode: _watchFocus,
           onTap: () => openPlayer(context, channel, state.channels),
         ),
         PillButton(
           label: favourite ? 'Favourite' : 'Add to favourites',
-          leading: (color) => Heart(filled: favourite, color: favourite ? Tok.accent : color),
+          leading: (color) => Heart(filled: favourite, color: favourite ? Tok.live : color),
           onTap: () => toggleFavouriteWithNotice(context, channel),
         ),
       ],
@@ -253,42 +256,36 @@ class _HomePageState extends State<HomePage> {
       key: ValueKey('logo ${channel.id}'),
       index: 1,
       scaleFrom: 0.86,
-      child: SizedBox(width: width, height: height, child: ChannelLogo(channel, padding: 10)),
+      child: SizedBox(width: width, height: height, child: LogoTile(channel, padding: 26, radius: 30)),
     );
 
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: Tok.gutter(isTv)),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 600),
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(gradient: Tok.tile(channel.name), borderRadius: BorderRadius.circular(28)),
-        child: CustomPaint(
-          painter: const _Waves(),
-          child: Padding(
-            padding: EdgeInsets.all(isTv ? 28 : 22),
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final text = [details, const SizedBox(height: 20), buttons];
-                if (box.maxWidth >= 560) {
-                  final width = isTv ? 300.0 : 230.0;
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: text),
-                      ),
-                      const SizedBox(width: 28),
-                      logoBox(width, width * 9 / 16),
-                    ],
-                  );
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [logoBox(box.maxWidth, 112), const SizedBox(height: 14), ...text],
-                );
-              },
-            ),
-          ),
-        ),
+      // No card: the show stands on the page's own light.
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final text = [details, const SizedBox(height: 20), buttons];
+          if (box.maxWidth >= 560) {
+            final width = isTv ? 300.0 : 230.0;
+            return Row(
+              children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: text),
+                ),
+                const SizedBox(width: 28),
+                logoBox(width, width * 9 / 16),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(child: logoBox(232, 130)),
+              const SizedBox(height: 22),
+              ...text,
+            ],
+          );
+        },
       ),
     );
   }
@@ -336,13 +333,14 @@ class _HomePageState extends State<HomePage> {
               builder: (context, focused) => AnimatedContainer(
                 duration: Motion.normal,
                 decoration: BoxDecoration(
-                  color: focused ? Tok.surfaceHigh : Tok.surface,
+                  color: Colors.white.withValues(alpha: focused ? 0.24 : 0.1),
                   borderRadius: BorderRadius.circular(Tok.radius),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.arrow_forward_rounded, color: Tok.accent, size: 28),
+                    const Icon(CupertinoIcons.chevron_right, color: Tok.text, size: 28),
                     const SizedBox(height: 10),
                     const Text(
                       'See all',
@@ -482,27 +480,4 @@ class _HomePageState extends State<HomePage> {
     Source.iptvOrg => state.settings.iptvEnabled,
     Source.playlist => state.settings.playlists.isNotEmpty,
   };
-}
-
-/// Signal waves in the corner of the featured channel.
-class _Waves extends CustomPainter {
-  const _Waves();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width * 0.94, size.height * 0.02);
-    for (var i = 1; i <= 5; i++) {
-      canvas.drawCircle(
-        center,
-        size.longestSide * 0.15 * i,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 22
-          ..color = Colors.white.withValues(alpha: 0.055 - i * 0.008),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Waves old) => false;
 }

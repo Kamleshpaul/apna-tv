@@ -9,8 +9,8 @@ FocusNode arrowAwareNode(String label) {
   node.onKeyEvent = (n, e) {
     if (e is KeyDownEvent || e is KeyRepeatEvent) {
       if (e.logicalKey == LogicalKeyboardKey.arrowUp) {
-        n.focusInDirection(TraversalDirection.up);
-        return KeyEventResult.handled;
+        // At the top of a page the key goes on to the page, which moves to the menu.
+        return n.focusInDirection(TraversalDirection.up) ? KeyEventResult.handled : KeyEventResult.ignored;
       }
       if (e.logicalKey == LogicalKeyboardKey.arrowDown) {
         n.focusInDirection(TraversalDirection.down);
@@ -30,7 +30,7 @@ InputDecoration fieldDecoration(String? label, {String? hint}) =>
       hintText: hint,
       hintStyle: const TextStyle(color: Tok.muted),
       filled: true,
-      fillColor: Tok.surface,
+      fillColor: Colors.white.withValues(alpha: 0.1),
       constraints: const BoxConstraints(minHeight: 52),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       border: OutlineInputBorder(
@@ -39,10 +39,10 @@ InputDecoration fieldDecoration(String? label, {String? hint}) =>
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.24)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: Tok.accent, width: 2),
+        borderSide: const BorderSide(color: Colors.white, width: 2),
       ),
     );

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
@@ -100,7 +101,7 @@ class _SearchPageState extends State<SearchPage> {
                 decoration: fieldDecoration(
                   null,
                   hint: 'Search channels and programmes',
-                ).copyWith(prefixIcon: const Icon(Icons.search_rounded, color: Tok.muted)),
+                ).copyWith(prefixIcon: const Icon(CupertinoIcons.search, color: Tok.muted)),
               ),
             ],
           ),
@@ -108,7 +109,7 @@ class _SearchPageState extends State<SearchPage> {
         if (query.length < 2)
           const Expanded(
             child: Notice(
-              icon: Icons.manage_search_rounded,
+              icon: CupertinoIcons.search,
               text: 'Type at least 2 letters to search channels and programmes.',
             ),
           )
@@ -116,7 +117,7 @@ class _SearchPageState extends State<SearchPage> {
           Expanded(
             child: Notice(
               key: const ValueKey('nothing'),
-              icon: Icons.search_off_rounded,
+              icon: CupertinoIcons.doc_text_search,
               text: 'No matches for "$query".',
             ),
           )

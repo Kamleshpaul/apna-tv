@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
 import '../core/models.dart';
 import '../jio/jio_client.dart';
 import 'form_field.dart';
+import 'glass.dart';
 import 'jio_sign_in.dart';
 import 'motion.dart';
 import 'pressable.dart';
@@ -110,33 +112,50 @@ class _SettingsPageState extends State<SettingsPage> {
 
   static const _note = TextStyle(color: Tok.muted, fontSize: 15, height: 1.4);
 
+  static const _colours = [
+    Color(0xFF0A7AFF),
+    Color(0xFFE8433F),
+    Color(0xFF2FA84F),
+    Color(0xFF9A4FE0),
+    Color(0xFFE07F12),
+    Color(0xFF6C6C75),
+  ];
+
   /// A titled card.
   Widget _section(int index, IconData icon, String title, List<Widget> children) => Entrance(
     key: ValueKey(title),
     index: index * 2,
     enabled: _opening.elapsedMilliseconds < 500,
-    child: Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      decoration: BoxDecoration(color: Tok.surface.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(24)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Glass(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 22, color: Tok.accent),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Text(
-                  title,
-                  style: const TextStyle(color: Tok.text, fontSize: 18, fontWeight: FontWeight.w700),
-                ),
+              Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(color: _colours[index], borderRadius: BorderRadius.circular(9)),
+                    child: Icon(icon, size: 18, color: Colors.white),
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      title,
+                      style: const TextStyle(color: Tok.text, fontSize: 18, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 10),
+              ...children,
             ],
           ),
-          const SizedBox(height: 10),
-          ...children,
-        ],
+        ),
       ),
     ),
   );
@@ -188,7 +207,7 @@ class _SettingsPageState extends State<SettingsPage> {
         const PageTitle('Settings'),
         const SizedBox(height: 18),
         if (state.jio != null)
-          _section(0, Icons.sim_card_outlined, 'JioTV', [
+          _section(0, CupertinoIcons.device_phone_portrait, 'JioTV', [
             Text(
               state.jioSignedIn
                   ? 'You are signed in. JioTV channels are on Home and in Browse.'
@@ -198,13 +217,13 @@ class _SettingsPageState extends State<SettingsPage> {
             const SizedBox(height: 14),
             PillButton(
               label: state.jioSignedIn ? 'Sign out of JioTV' : 'Sign in to JioTV',
-              icon: state.jioSignedIn ? Icons.logout_rounded : Icons.login_rounded,
+              icon: state.jioSignedIn ? CupertinoIcons.square_arrow_left : CupertinoIcons.square_arrow_right,
               primary: !state.jioSignedIn,
               focusNode: _jioFocus,
               onTap: () => unawaited(state.jioSignedIn ? _jioSignOut() : _jioSignIn()),
             ),
           ]),
-        _section(1, Icons.play_circle_outline_rounded, 'Playback', [
+        _section(1, CupertinoIcons.play_fill, 'Playback', [
           const Text(
             'Default quality',
             style: TextStyle(color: Tok.text, fontSize: 16, fontWeight: FontWeight.w600),
@@ -226,7 +245,7 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: state.setResumeLast,
           ),
         ]),
-        _section(2, Icons.satellite_alt_outlined, 'Sources', [
+        _section(2, CupertinoIcons.antenna_radiowaves_left_right, 'Sources', [
           _ToggleRow(
             title: 'Samsung TV Plus',
             value: settings.samsungEnabled,
@@ -244,7 +263,7 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: (on) => unawaited(state.setHideAdult(on)),
           ),
         ]),
-        _section(3, Icons.playlist_play_rounded, 'Playlists', [
+        _section(3, CupertinoIcons.music_note_list, 'Playlists', [
           if (settings.playlists.isEmpty)
             const Text('No playlists yet.', style: _note)
           else
@@ -252,12 +271,12 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 12),
           PillButton(
             label: 'Add playlist',
-            icon: Icons.add_rounded,
+            icon: CupertinoIcons.plus,
             focusNode: _addFocus,
             onTap: () => unawaited(_openAddPlaylist()),
           ),
         ]),
-        _section(4, Icons.live_tv_rounded, 'Channels', [
+        _section(4, CupertinoIcons.tv, 'Channels', [
           for (final source in Source.values)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
@@ -279,7 +298,7 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 12),
           PillButton(
             label: state.loading ? 'Loading...' : 'Reload channels',
-            icon: Icons.refresh_rounded,
+            icon: CupertinoIcons.arrow_clockwise,
             primary: true,
             onTap: () {
               if (!state.loading) unawaited(state.refresh(force: true));
@@ -292,7 +311,7 @@ class _SettingsPageState extends State<SettingsPage> {
               child: Text(w, style: const TextStyle(color: Tok.muted, fontSize: 13)),
             ),
         ]),
-        _section(5, Icons.history_rounded, 'Recent channels and favourites', [
+        _section(5, CupertinoIcons.clock_fill, 'Recent channels and favourites', [
           Wrap(
             spacing: 10,
             runSpacing: 10,
@@ -369,7 +388,7 @@ class _ToggleRow extends StatelessWidget {
               width: 52,
               height: 32,
               decoration: BoxDecoration(
-                color: value ? Tok.accent : Tok.surfaceHigh,
+                color: value ? Tok.accent : Colors.white.withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: AnimatedAlign(
@@ -382,7 +401,7 @@ class _ToggleRow extends StatelessWidget {
                     duration: Motion.normal,
                     width: 26,
                     height: 26,
-                    decoration: BoxDecoration(color: value ? Tok.onAccent : Tok.muted, shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: value ? Colors.white : Tok.muted, shape: BoxShape.circle),
                   ),
                 ),
               ),

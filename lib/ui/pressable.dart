@@ -127,7 +127,7 @@ class _PressableState extends State<Pressable> {
                 borderRadius: BorderRadius.circular(widget.radius),
                 boxShadow: [
                   BoxShadow(
-                    color: Tok.accent.withValues(alpha: show && widget.glow ? 0.34 : 0),
+                    color: Colors.white.withValues(alpha: show && widget.glow ? 0.3 : 0),
                     blurRadius: 26,
                     spreadRadius: 1,
                   ),
@@ -174,7 +174,7 @@ class PillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final filled = primary || selected == true;
-    final fg = filled ? Tok.onAccent : Tok.text;
+    final fg = filled ? Tok.onFill : Tok.text;
     return Pressable(
       onTap: onTap,
       focusNode: focusNode,
@@ -189,8 +189,16 @@ class PillButton extends StatelessWidget {
         decoration: BoxDecoration(
           // Both as gradients, so that one fades into the other.
           gradient: filled
-              ? Tok.accentFill
-              : LinearGradient(colors: List.filled(2, Colors.white.withValues(alpha: focused ? 0.2 : 0.1))),
+              ? Tok.fill
+              : LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: focused ? 0.4 : 0.26),
+                    Colors.white.withValues(alpha: focused ? 0.24 : 0.09),
+                  ],
+                ),
+          border: Border.all(color: Colors.white.withValues(alpha: filled ? 0 : 0.24)),
           borderRadius: BorderRadius.circular(24),
         ),
         child: Row(

@@ -74,6 +74,17 @@ void main() {
     expect(taps, 1);
   });
 
+  test('only a white logo on nothing gets a coloured tile', () {
+    List<int> logo(List<int> ink, {int clear = 6}) => [
+      for (var i = 0; i < 4; i++) ...ink,
+      for (var i = 0; i < clear; i++) ...[0, 0, 0, 0],
+    ];
+    expect(isWhiteLogo(logo([255, 255, 255, 255])), true);
+    expect(isWhiteLogo(logo([200, 20, 30, 255])), false);
+    expect(isWhiteLogo(logo([255, 255, 255, 255], clear: 0)), false, reason: 'has its own white background');
+    expect(isWhiteLogo(logo([0, 0, 0, 0])), false);
+  });
+
   testWidgets('a hidden Reveal keeps its widget until it has faded, and takes no taps', (tester) async {
     var visible = true, taps = 0;
     late StateSetter set;
@@ -177,12 +188,12 @@ void main() {
       LogicalKeyboardKey.arrowDown,
       LogicalKeyboardKey.arrowRight,
       LogicalKeyboardKey.arrowRight,
-      LogicalKeyboardKey.arrowLeft,
-      LogicalKeyboardKey.arrowLeft,
-      LogicalKeyboardKey.arrowLeft,
-      LogicalKeyboardKey.arrowDown,
-      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.arrowUp,
       LogicalKeyboardKey.arrowRight,
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.arrowDown,
     ]) {
       await tester.sendKeyEvent(key);
       await tester.pump(const Duration(milliseconds: 60));

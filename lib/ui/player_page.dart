@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,6 +8,7 @@ import '../core/app_state.dart';
 import '../core/models.dart';
 import '../player/tv_player.dart';
 import 'channel_widgets.dart';
+import 'glass.dart';
 import 'motion.dart';
 import 'pressable.dart';
 import 'theme.dart';
@@ -863,7 +865,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   Text(
                     'Channel $_digitBuffer',
                     key: const ValueKey('channel-number-chip'),
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Tok.accent),
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Tok.text),
                   ),
                 ),
               if (_notice != null)
@@ -896,7 +898,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
             decoration: BoxDecoration(
-              color: Tok.surface.withValues(alpha: 0.95),
+              color: const Color(0xD91C1C21),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
               borderRadius: BorderRadius.circular(24),
             ),
             child: child,
@@ -941,7 +944,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
               key: ValueKey(channel.id),
               width: size * 0.44,
               height: size * 0.3,
-              child: ChannelLogo(channel, padding: 0),
+              child: LogoTile(channel, padding: 10, radius: 18),
             ),
           ),
         ),
@@ -974,7 +977,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), shape: BoxShape.circle),
-                  child: const Icon(Icons.arrow_back_rounded, color: Tok.text, size: 22),
+                  child: const Icon(CupertinoIcons.chevron_back, color: Tok.text, size: 22),
                 ),
               ),
             const Spacer(),
@@ -991,19 +994,13 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
   Widget _controlsPanel(AppState appState, Channel channel, PlayerState state, double gutter) {
     final favourite = appState.isFavourite(channel.id);
     final playing = state.status == PlayerStatus.playing;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          stops: const [0, 0.3, 1],
-          colors: [Colors.transparent, Colors.black.withValues(alpha: 0.66), Colors.black.withValues(alpha: 0.94)],
-        ),
-      ),
-      child: SafeArea(
-        top: false,
+    return SafeArea(
+      top: false,
+      minimum: EdgeInsets.fromLTRB(_isTv ? gutter : 12, 0, _isTv ? gutter : 12, _isTv ? 28 : 12),
+      child: Glass(
+        shade: 0.58, // readable above any picture
         child: Padding(
-          padding: EdgeInsets.fromLTRB(gutter, 44, gutter, _isTv ? 28 : 14),
+          padding: EdgeInsets.all(_isTv ? 22 : 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1037,7 +1034,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       key: const ValueKey('play-pause-button'),
                       focusNode: _playPauseFocus,
                       label: playing ? 'Pause' : 'Play',
-                      icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                      icon: playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
                       primary: true,
                       onTap: _togglePlayPause,
                     ),
@@ -1045,21 +1042,21 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       key: const ValueKey('favourite-button'),
                       focusNode: _favouriteFocus,
                       label: favourite ? 'Favourited' : 'Favourite',
-                      leading: (color) => Heart(filled: favourite, color: favourite ? Tok.accent : color),
+                      leading: (color) => Heart(filled: favourite, color: favourite ? Tok.live : color),
                       onTap: _toggleFavourite,
                     ),
                     PillButton(
                       key: const ValueKey('quality-button'),
                       focusNode: _qualityFocus,
                       label: 'Quality: ${appState.settings.quality.label}',
-                      icon: Icons.high_quality_outlined,
+                      icon: CupertinoIcons.slider_horizontal_3,
                       onTap: () => _openList(_ListKind.quality),
                     ),
                     PillButton(
                       key: const ValueKey('fit-fill-button'),
                       focusNode: _fillFocus,
                       label: _fill ? 'Fill' : 'Fit',
-                      icon: _fill ? Icons.fullscreen_rounded : Icons.fit_screen_outlined,
+                      icon: _fill ? CupertinoIcons.arrow_down_right_arrow_up_left : CupertinoIcons.arrow_up_left_arrow_down_right,
                       onTap: _toggleFill,
                     ),
                     if (state.audioTracks.length > 1)
@@ -1067,7 +1064,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                         key: const ValueKey('audio-button'),
                         focusNode: _audioFocus,
                         label: 'Audio',
-                        icon: Icons.audiotrack_rounded,
+                        icon: CupertinoIcons.music_note,
                         onTap: () => _openList(_ListKind.audio),
                       ),
                     if (state.hasCaptions)
@@ -1075,7 +1072,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                         key: const ValueKey('captions-button'),
                         focusNode: _captionsFocus,
                         label: 'Captions',
-                        icon: Icons.closed_caption_outlined,
+                        icon: CupertinoIcons.captions_bubble,
                         selected: state.captionsOn,
                         onTap: _toggleCaptions,
                       ),
@@ -1115,11 +1112,10 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
       children: [
         Row(
           children: [
-            Container(
+            SizedBox(
               width: _isTv ? 100 : 78,
               height: _isTv ? 56 : 44,
-              decoration: BoxDecoration(gradient: Tok.tile(channel.name), borderRadius: BorderRadius.circular(12)),
-              child: ChannelLogo(channel, padding: 7),
+              child: LogoTile(channel, padding: 7, radius: 14),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -1189,13 +1185,14 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
             constraints: const BoxConstraints(maxWidth: 480),
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: Tok.surface.withValues(alpha: 0.96),
+              color: const Color(0xEB1C1C21),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
               borderRadius: BorderRadius.circular(24),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.signal_wifi_connected_no_internet_4_rounded, color: Tok.live, size: 34),
+                const Icon(CupertinoIcons.exclamationmark_triangle, color: Tok.live, size: 34),
                 const SizedBox(height: 10),
                 Text(
                   state.error ?? 'This channel is not playing.',
@@ -1212,7 +1209,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       key: const ValueKey('try-again-button'),
                       focusNode: _tryAgainFocus,
                       label: 'Try again',
-                      icon: Icons.refresh_rounded,
+                      icon: CupertinoIcons.arrow_clockwise,
                       primary: true,
                       onTap: () {
                         _poke();
@@ -1223,7 +1220,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                       key: const ValueKey('next-channel-button'),
                       focusNode: _nextFocus,
                       label: 'Next channel',
-                      icon: Icons.skip_next_rounded,
+                      icon: CupertinoIcons.forward_end_fill,
                       onTap: _nextChannel,
                     ),
                   ],
@@ -1264,7 +1261,8 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                   child: Container(
                     padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
                     decoration: BoxDecoration(
-                      color: Tok.surface.withValues(alpha: 0.97),
+                      color: const Color(0xEB1C1C21),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
                       borderRadius: BorderRadius.circular(24),
                     ),
                     child: Column(
@@ -1333,7 +1331,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
         constraints: const BoxConstraints(minHeight: 48),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: focused ? Tok.surfaceHigh : Colors.transparent,
+          color: Colors.white.withValues(alpha: focused ? 0.2 : 0),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
@@ -1346,7 +1344,7 @@ class _PlayerPageState extends State<PlayerPage> with WidgetsBindingObserver {
                 style: const TextStyle(fontSize: 15, color: Tok.text),
               ),
             ),
-            if (selected) const Icon(Icons.check_rounded, color: Tok.accent, size: 20),
+            if (selected) const Icon(CupertinoIcons.checkmark_alt, color: Tok.text, size: 20),
           ],
         ),
       ),

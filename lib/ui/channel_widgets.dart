@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageByteFormat;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -31,22 +33,25 @@ void toggleFavouriteWithNotice(BuildContext context, Channel c) {
 
 /// A channel's logo, or its initials when there is none or it can't load.
 class ChannelLogo extends StatelessWidget {
-  const ChannelLogo(this.channel, {super.key, this.padding = 14});
+  const ChannelLogo(this.channel, {super.key, this.padding = 14, this.ink = Colors.white});
   final Channel channel;
   final double padding;
+
+  /// The colour of the initials.
+  final Color ink;
 
   @override
   Widget build(BuildContext context) {
     final initials = channel.name.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).take(2)
         .map((w) => w.characters.first.toUpperCase()).join();
     final fallback = Center(
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
+      child: FractionallySizedBox(
+        heightFactor: 0.62,
+        widthFactor: 0.8,
+        child: FittedBox(child: Text(
           initials,
-          style: TextStyle(
-            fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: 1, color: Colors.white.withValues(alpha: 0.85)),
-        ),
+          style: TextStyle(fontSize: 34, height: 1.1, fontWeight: FontWeight.w900, letterSpacing: -1, color: ink),
+        )),
       ),
     );
     return Padding(
@@ -56,13 +61,106 @@ class ChannelLogo extends StatelessWidget {
           : CachedNetworkImage(
               imageUrl: channel.logo,
               fit: BoxFit.contain,
-              memCacheWidth: 320,
+              memCacheWidth: 480,
               fadeInDuration: Motion.normal,
               placeholder: (_, _) => const SizedBox.shrink(),
               errorWidget: (_, _, _) => fallback,
             ),
     );
   }
+}
+
+/// A channel's logo on white glass, or on glass in the channel's colour when the logo itself is
+/// white and would disappear.
+class LogoTile extends StatefulWidget {
+  const LogoTile(this.channel, {super.key, this.padding = 14, this.radius = Tok.radius, this.lit = false});
+  final Channel channel;
+  final double padding;
+  final double radius;
+  final bool lit;
+
+  @override
+  State<LogoTile> createState() => _LogoTileState();
+}
+
+class _LogoTileState extends State<LogoTile> {
+  /// Whether the logo at an address is white; every logo is measured once.
+  static final _white = <String, bool>{};
+  ImageStream? _stream;
+  late final _listener = ImageStreamListener(_measure, onError: (_, _) {});
+
+  String get _url => widget.channel.logo;
+
+  @override
+  void initState() {
+    super.initState();
+    _look();
+  }
+
+  @override
+  void didUpdateWidget(LogoTile old) {
+    super.didUpdateWidget(old);
+    if (old.channel.logo != _url) _look();
+  }
+
+  void _look() {
+    _stream?.removeListener(_listener);
+    _stream = null;
+    if (!_url.startsWith('http') || _white.containsKey(_url)) return;
+    _stream = ResizeImage(CachedNetworkImageProvider(_url), width: 24).resolve(ImageConfiguration.empty)
+      ..addListener(_listener);
+  }
+
+  Future<void> _measure(ImageInfo info, bool _) async {
+    final url = _url;
+    try {
+      final data = await info.image.toByteData(format: ImageByteFormat.rawStraightRgba);
+      if (data != null) _white[url] = isWhiteLogo(data.buffer.asUint8List());
+    } catch (_) {
+      return; // stays on white, like most logos want
+    } finally {
+      info.dispose();
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _stream?.removeListener(_listener);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final coloured = _white[_url] ?? false;
+    final edge = Colors.white.withValues(alpha: coloured ? 0.35 : 1);
+    return AnimatedContainer(
+      duration: Motion.normal,
+      decoration: BoxDecoration(
+        gradient: coloured
+            ? Tok.tile(widget.channel.name, lit: widget.lit)
+            : const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Colors.white, Color(0xFFE2E5EC)],
+              ),
+        borderRadius: BorderRadius.circular(widget.radius),
+        border: Border.all(color: edge),
+      ),
+      child: ChannelLogo(widget.channel, padding: widget.padding, ink: Tok.tint(widget.channel.name)),
+    );
+  }
+}
+
+/// [rgba] is mostly see-through and what there is of it is nearly white.
+bool isWhiteLogo(List<int> rgba) {
+  var light = 0.0, seen = 0.0;
+  for (var i = 0; i + 3 < rgba.length; i += 4) {
+    final alpha = rgba[i + 3] / 255;
+    light += alpha * (rgba[i] * 0.3 + rgba[i + 1] * 0.59 + rgba[i + 2] * 0.11) / 255;
+    seen += alpha;
+  }
+  return seen > 0 && seen < rgba.length / 4 * 0.75 && light / seen > 0.8;
 }
 
 /// A 16:9 logo tile in the channel's colour, with the name and what's on now below. Hold to add
@@ -75,14 +173,13 @@ class ChannelCard extends StatelessWidget {
 
   /// Height for a card of [width]: the tile plus two text lines, at the user's text size.
   static double heightFor(BuildContext context, double width) =>
-      width * 9 / 16 + 14 + MediaQuery.textScalerOf(context).scale(42);
+      width * 9 / 16 + 24 + MediaQuery.textScalerOf(context).scale(42);
 
   @override
   Widget build(BuildContext context) {
     final favourite = AppScope.of(context).isFavourite(channel.id);
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final now = channel.nowAt(nowMs);
-    final corner = TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white.withValues(alpha: 0.7));
     return Pressable(
       autofocus: autofocus,
       scale: 1.07,
@@ -95,21 +192,16 @@ class ChannelCard extends StatelessWidget {
         children: [
           AspectRatio(
             aspectRatio: 16 / 9,
-            child: AnimatedContainer(
-              duration: Motion.normal,
-              decoration: BoxDecoration(
-                gradient: Tok.tile(channel.name, lit: focused),
-                borderRadius: BorderRadius.circular(Tok.radius),
-              ),
-              child: Stack(children: [
-                Positioned.fill(child: ChannelLogo(channel, padding: 18)),
-                if (channel.number != null) Positioned(left: 10, top: 7, child: Text('${channel.number}', style: corner)),
-                Positioned(right: 8, top: 8, child: Heart(filled: favourite, size: 17, showEmpty: false)),
-                if (now != null)
-                  Positioned(left: 10, right: 10, bottom: 8, child: ProgressLine(now.progressAt(nowMs), height: 3)),
-              ]),
-            ),
+            child: Stack(children: [
+              Positioned.fill(child: LogoTile(channel, padding: 16, lit: focused)),
+              Positioned(right: 7, top: 7, child: Heart(filled: favourite, size: 17, showEmpty: false)),
+            ]),
           ),
+          if (now != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 7, 6, 0),
+              child: ProgressLine(now.progressAt(nowMs), height: 3),
+            ),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(6, 7, 6, 0),
@@ -118,7 +210,7 @@ class ChannelCard extends StatelessWidget {
                 children: [
                   Text(channel.name, maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 14, height: 1.3, fontWeight: FontWeight.w600)),
-                  Text(now?.title ?? channel.group, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  Text(now?.title ?? (channel.number == null ? channel.group : '${channel.number} · ${channel.group}'), maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12, height: 1.4, color: Tok.muted)),
                 ],
               ),
@@ -190,7 +282,7 @@ class _ChannelGridState extends State<ChannelGrid> {
     final padding = widget.padding;
     final channels = widget.channels;
     final width = box.maxWidth - padding.horizontal;
-    final target = AppScope.read(context).isTv ? 190.0 : 150.0;
+    final target = AppScope.read(context).isTv ? 160.0 : 150.0;
     final columns = ((width + gap) ~/ (target + gap)).clamp(2, 8);
     final cardWidth = (width - gap * (columns - 1)) / columns;
     final grid = GridView.builder(
