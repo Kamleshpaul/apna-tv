@@ -116,8 +116,7 @@ class _ShellState extends State<Shell> {
   String? _offered;
   bool _offering = false;
 
-  /// Looks for a new release at start, on coming back to the app and every quarter of an hour. GitHub
-  /// answers 60 questions an hour from one home, so coming back often doesn't ask each time.
+  /// Looks for a new release at start, on coming back to the app and every quarter of an hour.
   Future<void> _lookForUpdate({bool always = false}) async {
     final updater = _state.updater, asked = _askedAt;
     if (updater == null || _offering) return;

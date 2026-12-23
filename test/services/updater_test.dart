@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -29,21 +28,18 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  Updater updater(String tag, {bool isTv = true, int size = 3}) => Updater(
+  Updater updater(String? tag, {bool isTv = true, int size = 3, bool built = true}) => Updater(
     isTv: isTv,
     dir: dir,
     client: MockClient((r) async {
-      if (r.url.host != 'api.github.com') return http.Response('apk', 200);
-      return http.Response(
-        jsonEncode({
-          'tag_name': tag,
-          'assets': [
-            for (final kind in ['mobile', 'tv'])
-              {'name': 'ApnaTV-$kind-1.apk', 'size': size, 'browser_download_url': 'https://x/$kind'},
-          ],
-        }),
-        200,
-      );
+      const releases = '/Kamleshpaul/apna-tv/releases';
+      if (r.url.path == '$releases/latest') {
+        final to = tag == null ? '' : '/tag/$tag';
+        return http.Response('', 302, headers: {'location': 'https://github.com$releases$to'});
+      }
+      if (!built) return http.Response('', 404);
+      if (r.method == 'HEAD') return http.Response('', 200, headers: {'content-length': '$size'});
+      return http.Response('apk', 200);
     }),
   );
 
@@ -55,9 +51,12 @@ void main() {
   });
 
   test('finds the file for this kind of device, and nothing when up to date', () async {
-    expect((await updater('v0.2.0').check())!.url.path, '/tv');
-    expect((await updater('v0.2.0', isTv: false).check())!.url.path, '/mobile');
+    const files = 'https://github.com/Kamleshpaul/apna-tv/releases/download/v0.2.0';
+    expect('${(await updater('v0.2.0').check())!.url}', '$files/ApnaTV-tv-0.2.0.apk');
+    expect('${(await updater('v0.2.0', isTv: false).check())!.url}', '$files/ApnaTV-mobile-0.2.0.apk');
     expect(await updater('v0.1.9').check(), null);
+    expect(await updater(null).check(), null);
+    expect(await updater('v0.2.0', built: false).check(), null);
   });
 
   test('downloads and hands over the file; a short download is refused', () async {

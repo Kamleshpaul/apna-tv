@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -22,7 +21,9 @@ class Updater {
   final Directory dir;
   final http.Client _http;
 
-  static const _latest = 'https://api.github.com/repos/Kamleshpaul/apna-tv/releases/latest';
+  /// The website and not GitHub's API, which stops answering after 60 questions an hour from one
+  /// internet connection, often shared with others.
+  static const _releases = 'https://github.com/Kamleshpaul/apna-tv/releases';
   static const _app = MethodChannel('my_tv/app');
 
   late final Future<String> version = _app.invokeMethod<String>('version').then((v) => v ?? '');
@@ -34,23 +35,21 @@ class Updater {
   /// Null when the installed app is the newest. Throws when GitHub can't be asked.
   Future<AppUpdate?> check() async {
     if (!_installing && await _file.exists()) await _file.delete(); // from the last update
-    final reply = await _http
-        .get(Uri.parse(_latest), headers: {'accept': 'application/vnd.github+json'})
-        .timeout(const Duration(seconds: 20));
-    if (reply.statusCode == 404) return null; // nothing released yet
-    if (reply.statusCode != 200) throw HttpException('HTTP ${reply.statusCode}');
-    final json = jsonDecode(utf8.decode(reply.bodyBytes));
-    if (json is! Map) throw const FormatException('Not a release');
-    final newest = '${json['tag_name']}'.replaceFirst('v', '');
+    // Sends us on to …/releases/tag/v0.1.2, or to …/releases when there is none yet.
+    final ask = http.Request('HEAD', Uri.parse('$_releases/latest'))..followRedirects = false;
+    final reply = await _http.send(ask).timeout(const Duration(seconds: 20));
+    await reply.stream.drain<void>();
+    if (reply.statusCode ~/ 100 != 3) throw HttpException('HTTP ${reply.statusCode}');
+    final tag = RegExp(r'/releases/tag/([^/?#]+)$').firstMatch(reply.headers['location'] ?? '')?[1];
+    if (tag == null) return null;
+    final newest = tag.replaceFirst('v', '');
     if (!isNewer(newest, await version)) return null;
-    final start = 'ApnaTV-${isTv ? 'tv' : 'mobile'}-';
-    for (final file in json['assets'] as List? ?? const []) {
-      if (file case {'name': final String name, 'browser_download_url': final String url, 'size': final int size}
-          when name.startsWith(start) && name.endsWith('.apk')) {
-        return AppUpdate(version: newest, url: Uri.parse(url), size: size);
-      }
-    }
-    return null;
+    final url = Uri.parse('$_releases/download/$tag/ApnaTV-${isTv ? 'tv' : 'mobile'}-$newest.apk');
+    final file = await _http.head(url).timeout(const Duration(seconds: 20));
+    if (file.statusCode == 404) return null; // still being built
+    final size = int.tryParse(file.headers['content-length'] ?? '');
+    if (file.statusCode != 200 || size == null) throw HttpException('HTTP ${file.statusCode}');
+    return AppUpdate(version: newest, url: url, size: size);
   }
 
   /// Compares versions like 0.1.10 and 0.1.9 part by part.
