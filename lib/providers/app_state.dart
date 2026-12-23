@@ -346,7 +346,7 @@ class AppState extends ChangeNotifier {
           case Answer.plays:
             next.remove(key);
           case Answer.slow:
-            next[key] = (count: 1, lastMs: now);
+            next[key] = (count: next[key]?.count ?? 1, lastMs: now);
           case Answer.dead:
             dead++;
             next[key] = (count: AppSettings.maxFailures, lastMs: now);

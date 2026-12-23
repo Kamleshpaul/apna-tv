@@ -48,6 +48,16 @@ class _BrowseScreenState extends State<BrowseScreen> {
   String _category = '';
   bool _samsungDefaultPending = false;
   final FocusNode _regionFocus = FocusNode(debugLabel: 'region-button');
+  final _tabFocus = {for (final s in Source.values) s: FocusNode(debugLabel: 'source:${s.name}')};
+
+  /// Puts the remote on the source this page was opened with.
+  void _focusSource() {
+    final node = _tabFocus[_source];
+    if (node == null || !AppScope.read(context).isTv) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && node.context != null) node.requestFocus();
+    });
+  }
 
   // Single-entry caches so ordinary rebuilds (and scrolling) do not refilter.
   List<Channel>? _cacheChannels;
@@ -68,6 +78,7 @@ class _BrowseScreenState extends State<BrowseScreen> {
     super.initState();
     _source = widget.initialSource;
     _samsungDefaultPending = _source == Source.samsung;
+    _focusSource();
   }
 
   @override
@@ -92,11 +103,15 @@ class _BrowseScreenState extends State<BrowseScreen> {
         _validateRegion(channels);
       }
       _validateCategory(channels);
+      _focusSource();
     }
   }
 
   @override
   void dispose() {
+    for (final node in _tabFocus.values) {
+      node.dispose();
+    }
     _regionFocus.dispose();
     super.dispose();
   }
@@ -322,7 +337,12 @@ class _BrowseScreenState extends State<BrowseScreen> {
           child: Row(
             children: [
               for (final (value, label, count) in options)
-                _Tab(label: '$label (${_fmtCount(count)})', selected: _source == value, onTap: () => _setSource(value)),
+                _Tab(
+                  label: '$label (${_fmtCount(count)})',
+                  selected: _source == value,
+                  focusNode: _tabFocus[value],
+                  onTap: () => _setSource(value),
+                ),
             ],
           ),
         ),
@@ -540,7 +560,8 @@ class _BrowseScreenState extends State<BrowseScreen> {
 
 /// One part of the row of sources; the chosen one is a lighter piece of glass.
 class _Tab extends StatelessWidget {
-  const _Tab({required this.label, required this.selected, required this.onTap});
+  const _Tab({required this.label, required this.selected, required this.onTap, this.focusNode});
+  final FocusNode? focusNode;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -549,6 +570,7 @@ class _Tab extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
     label: label,
     selected: selected,
+    focusNode: focusNode,
     scale: 1,
     radius: Tok.capsule,
     glow: false,

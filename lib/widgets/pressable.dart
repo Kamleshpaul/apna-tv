@@ -53,6 +53,7 @@ class _PressableState extends State<Pressable> {
   DateTime? _downAt;
   bool _held = false;
   bool _down = false;
+  bool _clicking = false;
 
   static final _ok = {
     LogicalKeyboardKey.select,
@@ -93,7 +94,19 @@ class _PressableState extends State<Pressable> {
     if (mounted && _down != down) setState(() => _down = down);
   }
 
+  /// A click takes the focus along, or the line around the last item would stay behind.
+  void _click(BuildContext inside) {
+    final node = Focus.of(inside);
+    if (FocusManager.instance.highlightMode == FocusHighlightMode.traditional && !node.hasPrimaryFocus) {
+      _clicking = true;
+      node.requestFocus();
+    }
+    widget.onTap();
+  }
+
   void _onFocus(bool has) {
+    final clicked = _clicking;
+    _clicking = false;
     setState(() {
       _focused = has;
       if (!has) _down = false;
@@ -101,7 +114,7 @@ class _PressableState extends State<Pressable> {
     _downAt = null;
     if (!has) return;
     widget.onFocus?.call();
-    if (FocusManager.instance.highlightMode == FocusHighlightMode.traditional) {
+    if (!clicked && FocusManager.instance.highlightMode == FocusHighlightMode.traditional) {
       Scrollable.ensureVisible(
         context,
         alignment: 0.5,
@@ -125,37 +138,39 @@ class _PressableState extends State<Pressable> {
         autofocus: widget.autofocus,
         onKeyEvent: _onKey,
         onFocusChange: _onFocus,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          onTapDown: (_) => _press(true),
-          onTapUp: (_) => _press(false),
-          onTapCancel: () => _press(false),
-          onLongPress: widget.onLongPress,
-          child: AnimatedScale(
-            scale: (show ? widget.scale : 1) * (_down ? 0.95 : 1),
-            duration: _down ? const Duration(milliseconds: 80) : (lite ? Motion.quick : Motion.normal),
-            curve: _down || lite ? Curves.easeOut : Motion.spring,
-            child: AnimatedContainer(
-              duration: Motion.quick,
-              decoration: ShapeDecoration(
-                shape: Tok.shape(widget.radius),
-                shadows: [
-                  if (!lite)
-                    BoxShadow(
-                      color: Colors.white.withValues(alpha: show && widget.glow ? 0.3 : 0),
-                      blurRadius: 26,
-                      spreadRadius: 1,
-                    ),
-                ],
-              ),
-              foregroundDecoration: ShapeDecoration(
-                shape: Tok.shape(
-                  widget.radius,
-                  side: BorderSide(color: Colors.white.withValues(alpha: show && widget.frame ? 1 : 0), width: 2.5),
+        child: Builder(
+          builder: (inside) => GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _click(inside),
+            onTapDown: (_) => _press(true),
+            onTapUp: (_) => _press(false),
+            onTapCancel: () => _press(false),
+            onLongPress: widget.onLongPress,
+            child: AnimatedScale(
+              scale: (show ? widget.scale : 1) * (_down ? 0.95 : 1),
+              duration: _down ? const Duration(milliseconds: 80) : (lite ? Motion.quick : Motion.normal),
+              curve: _down || lite ? Curves.easeOut : Motion.spring,
+              child: AnimatedContainer(
+                duration: Motion.quick,
+                decoration: ShapeDecoration(
+                  shape: Tok.shape(widget.radius),
+                  shadows: [
+                    if (!lite)
+                      BoxShadow(
+                        color: Colors.white.withValues(alpha: show && widget.glow ? 0.3 : 0),
+                        blurRadius: 26,
+                        spreadRadius: 1,
+                      ),
+                  ],
                 ),
+                foregroundDecoration: ShapeDecoration(
+                  shape: Tok.shape(
+                    widget.radius,
+                    side: BorderSide(color: Colors.white.withValues(alpha: show && widget.frame ? 1 : 0), width: 2.5),
+                  ),
+                ),
+                child: widget.builder(context, show),
               ),
-              child: widget.builder(context, show),
             ),
           ),
         ),

@@ -651,6 +651,15 @@ void main() {
     },
   );
 
+  testWidgets('TV: See all puts the remote on the source it opens, also the second time', (tester) async {
+    await _pumpShell(tester, isTv: true, size: const Size(960, 540));
+    for (final source in [Source.iptvOrg, Source.samsung]) {
+      tester.widget<HomeScreen>(find.byType(HomeScreen, skipOffstage: false)).onSeeAll(source);
+      await tester.pumpAndSettle();
+      expect(_focusedLabel(), startsWith(source.label));
+    }
+  });
+
   testWidgets('home: without recents featured falls back to first channel', (
     tester,
   ) async {

@@ -24,4 +24,24 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
     expect(done, ['tap', 'long']);
   });
+
+  testWidgets('a click takes the focus along where the focus is shown', (tester) async {
+    FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic);
+    final focused = <String>{};
+    Widget item(String name) => Pressable(
+      autofocus: name == 'a',
+      onTap: () {},
+      builder: (_, on) {
+        on ? focused.add(name) : focused.remove(name);
+        return Text(name);
+      },
+    );
+    await tester.pumpWidget(MaterialApp(home: Column(children: [item('a'), item('b')])));
+    await tester.pump();
+    expect(focused, {'a'});
+    await tester.tap(find.text('b'));
+    await tester.pump();
+    expect(focused, {'b'});
+  });
 }
