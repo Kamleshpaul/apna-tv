@@ -1,6 +1,7 @@
 <img src="assets/banner_1280.png" width="480" alt="Apna TV">
 
-Live Indian TV for Android TV and Android phones, built with Flutter. A personal project, installed as an APK.
+Live Indian TV for Android TV, Android phones, Mac and Windows, built with Flutter. A personal project, installed from
+this page and not from a store.
 
 - Channels from JioTV (with your own Jio number), Samsung TV Plus, iptv-org and your own M3U playlists
 - Works with a TV remote or by touch: home rows, browse, search, favourites, channel numbers (hold a channel to give it your own)
@@ -36,6 +37,38 @@ Download from [Releases](../../releases):
 - `ApnaTV-mobile-….apk` for phones (64-bit, smaller)
 
 It is the same app in both; it switches to the remote layout on a TV by itself.
+
+## Run it on a Mac
+
+Needs macOS 14 or later, on Apple or Intel.
+
+1. Download `ApnaTV-mac-….zip` from [Releases](../../releases) and double-click it. That gives you **Apna TV**.
+2. Drag **Apna TV** into the **Applications** folder.
+3. Open it. The first time macOS says that it can't check the app, because it isn't signed with a paid Apple account.
+   Click **Done**, not **Move to Trash**.
+4. Open **System Settings → Privacy & Security**, scroll down to the line about Apna TV, click **Open Anyway** and enter
+   your password.
+
+After that it opens like any other app. If **Open Anyway** isn't there, run this in Terminal and open the app again:
+
+```
+xattr -dr com.apple.quarantine "/Applications/Apna TV.app"
+```
+
+## Run it on Windows
+
+Needs 64-bit Windows 10 or 11.
+
+1. Download `ApnaTV-windows-….zip` from [Releases](../../releases).
+2. Right-click it, choose **Extract All**, and open the **Apna TV** folder that comes out. Don't start the app from inside
+   the zip, and keep all files of the folder together.
+3. Double-click **my_tv.exe**.
+4. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. This is only asked once.
+
+For an icon on the desktop: right-click `my_tv.exe`, then **Send to → Desktop (create shortcut)**. F11 switches to full
+screen.
+
+New versions are not offered by themselves on Mac and Windows: download the new zip and replace the old app.
 
 ## Build
 
