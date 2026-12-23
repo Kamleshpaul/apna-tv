@@ -78,10 +78,13 @@ class _PressableState extends State<Pressable> {
         widget.onLongPress!();
       }
     } else if (e is KeyUpEvent) {
-      final tap = _downAt != null && !_held;
+      final down = _downAt;
       _downAt = null;
       _press(false);
-      if (tap) widget.onTap();
+      if (down == null || _held) return KeyEventResult.handled;
+      // Not every remote repeats a key that is held.
+      final long = DateTime.now().difference(down) > const Duration(milliseconds: 600);
+      long && widget.onLongPress != null ? widget.onLongPress!() : widget.onTap();
     }
     return KeyEventResult.handled;
   }

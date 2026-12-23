@@ -43,7 +43,12 @@ Future<void> main() async {
   final store = Store(dirs[0]);
   final isTv = onDesktop || await _isTelevision();
   lite = isTv && !onDesktop;
-  if (lite) PaintingBinding.instance.imageCache.maximumSizeBytes = 48 << 20; // half; memory is short too
+  if (lite) {
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 48 << 20; // half; memory is short too
+    // Flutter takes the keys of some remotes (HDMI-CEC, phone apps) for an on-screen keyboard's, and
+    // would then not show where the remote is.
+    FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+  }
   final state = AppState(
     net: Net(Directory(p.join(dirs[1].path, 'sources'))),
     store: store,

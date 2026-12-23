@@ -18,11 +18,13 @@ class _Net extends Net {
   @override
   Future<String> cached(String name, List<String> urls, Duration maxAge, {bool force = false}) async {
     final file = File('${cacheDir.path}/list.m3u');
-    await file.writeAsString([
-      '#EXTM3U',
-      for (final (name, group) in [('One', 'News'), ('Two', 'Kids'), ('Three', 'Movies')])
-        '#EXTINF:-1 group-title="$group",$name\nhttp://x/$name.m3u8',
-    ].join('\n'));
+    await file.writeAsString(
+      [
+        '#EXTM3U',
+        for (final (name, group) in [('One', 'News'), ('Two', 'Kids'), ('Three', 'Movies')])
+          '#EXTINF:-1 group-title="$group",$name\nhttp://x/$name.m3u8',
+      ].join('\n'),
+    );
     return file.path;
   }
 }
@@ -124,7 +126,9 @@ void main() {
       net: _Net(dir),
       store: Store(dir),
       isTv: true,
-      settings: AppSettings(reminders: [Reminder(channelId: 'x', title: 'Long ago', startMs: now - 3600000)]),
+      settings: AppSettings(
+        reminders: [Reminder(channelId: 'x', title: 'Long ago', startMs: now - 3600000)],
+      ),
     );
     addTearDown(state.dispose);
     expect(state.due.value, null);
@@ -167,12 +171,31 @@ void main() {
     expect(progress.last, 1);
   });
 
+  test('nothing is said about the channels when the internet goes during the check', () async {
+    final server = await HttpServer.bind('127.0.0.1', 0);
+    addTearDown(() => server.close(force: true));
+    var asked = 0;
+    server.listen((r) async {
+      if (++asked > 10) return r.response.detachSocket(writeHeaders: false).then((s) => s.destroy());
+      r.response.write('#EXTM3U');
+      await r.response.close();
+    });
+    final found = await checkAll([
+      for (var i = 0; i < 40; i++) channel('c$i', url: 'http://127.0.0.1:${server.port}/$i.m3u8'),
+    ], (_) {});
+    expect(found, isEmpty);
+  });
+
   test('a backup goes to the device that knows the code, and to no other', () async {
-    final sender = await BackupSender.start({'favourites': ['a']}, port: 45987);
+    final sender = await BackupSender.start({
+      'favourites': ['a'],
+    }, port: 45987);
     addTearDown(sender.stop);
     Future<Object?> get(String code) => receiveBackup(code, hosts: ['127.0.0.1'], port: 45987);
     expect(await get('0000'), null);
-    expect(await get(sender.code), {'favourites': ['a']});
+    expect(await get(sender.code), {
+      'favourites': ['a'],
+    });
     await sender.sent;
     for (var i = 0; i < 5; i++) {
       await get('0000');

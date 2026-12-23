@@ -43,6 +43,22 @@ void main() {
     expect((s.jioSignedIn, s.channels.length), (false, 0));
   });
 
+  test('a schedule that runs out is asked for again, but not all the time', () async {
+    final ms = DateTime.now().millisecondsSinceEpoch;
+    fake.json('/getepg/get', {'epg': [{'showname': 'Old', 'startEpoch': ms - 1000, 'endEpoch': ms + 60000}]});
+    final s = state();
+    await s.refresh();
+    await pumpEventQueue();
+    expect(s.channels.single.programmes.last.title, 'Old');
+    fake.json('/getepg/get', {'epg': [{'showname': 'New', 'startEpoch': ms - 1000, 'endEpoch': ms + 9999999}]});
+    await s.loadGuide(s.channels);
+    expect(s.channels.single.programmes.last.title, 'New');
+    fake.json('/getepg/get', {'epg': <Object>[]});
+    fake.seen.clear();
+    await s.loadGuide(s.channels);
+    expect(fake.seen, isEmpty);
+  });
+
   test('signed out: JioTV is not asked for anything', () async {
     final s = state(signedIn: false);
     await s.refresh();

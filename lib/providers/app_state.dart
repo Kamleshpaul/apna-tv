@@ -382,13 +382,24 @@ class AppState extends ChangeNotifier {
       if (c.programmes.isNotEmpty || c.source == Source.jio) c,
   ];
 
-  final _guideAsked = <String>{};
+  final _guideAsked = <String, DateTime>{};
 
-  /// Gets the schedules of those [channels] that don't have one yet, once.
-  Future<void> loadGuide(Iterable<Channel> channels) => _loadJioGuide([
-    for (final c in channels)
-      if (c.source == Source.jio && c.programmes.isEmpty && _guideAsked.add(c.id)) c,
-  ]);
+  /// Gets the schedules of those [channels] that don't have one or whose is running out. Those that
+  /// didn't get one are asked for again after five minutes.
+  Future<void> loadGuide(Iterable<Channel> channels) {
+    final now = DateTime.now(), soon = now.add(const Duration(hours: 1)).millisecondsSinceEpoch;
+    bool needs(Channel c) {
+      if (c.source != Source.jio || (c.programmes.isNotEmpty && c.programmes.last.endMs >= soon)) return false;
+      final asked = _guideAsked[c.id];
+      return asked == null || now.difference(asked) >= const Duration(minutes: 5);
+    }
+
+    final needed = channels.where(needs).toList();
+    for (final c in needed) {
+      _guideAsked[c.id] = now;
+    }
+    return _loadJioGuide(needed);
+  }
 
   /// The show that starts now and that the user wanted to be told about.
   final due = ValueNotifier<Reminder?>(null);
@@ -453,8 +464,10 @@ class AppState extends ChangeNotifier {
     sleepAt.value = time == null ? null : DateTime.now().add(time);
     if (time == null) return;
     _sleepTimer = Timer(time, () {
+      final late = DateTime.now().difference(sleepAt.value!);
       sleepAt.value = null;
-      onSleep?.call();
+      // The clock stood still while the app was away: don't close it on somebody who comes back.
+      if (late < const Duration(minutes: 1)) onSleep?.call();
     });
   }
 

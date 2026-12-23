@@ -7,24 +7,38 @@ import '../models/models.dart';
 /// What a channel's server said: it plays, it took too long, or there is nothing there.
 enum Answer { plays, slow, dead }
 
-/// Asks the servers of [channels], eight at a time. Channels that can't be asked are left out.
+/// Asks the servers of [channels], eight at a time. Channels that can't be asked are left out. Where
+/// nothing was found is asked twice, and nothing is known when the internet is gone at the end.
 Future<Map<String, Answer>> checkAll(List<Channel> channels, void Function(double) onProgress) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
   final found = <String, Answer>{};
-  var next = 0, done = 0;
-  Future<void> worker() async {
-    while (next < channels.length) {
-      final channel = channels[next++];
-      final uri = Uri.tryParse(channel.url);
-      if (uri != null && (uri.isScheme('http') || uri.isScheme('https'))) {
-        found[channel.id] = await _ask(client, uri, channel.headers);
+  Future<void> ask(List<Channel> channels, double from, double to) async {
+    var next = 0, done = 0;
+    Future<void> worker() async {
+      while (next < channels.length) {
+        final channel = channels[next++];
+        final uri = Uri.tryParse(channel.url);
+        if (uri != null && (uri.isScheme('http') || uri.isScheme('https'))) {
+          found[channel.id] = await _ask(client, uri, channel.headers);
+        }
+        onProgress(from + (to - from) * ++done / channels.length);
       }
-      onProgress(++done / channels.length);
     }
+
+    await Future.wait([for (var i = 0; i < 8; i++) worker()]);
   }
 
+  List<Channel> having(Answer answer) => [
+    for (final c in channels)
+      if (found[c.id] == answer) c,
+  ];
+
   try {
-    await Future.wait([for (var i = 0; i < 8; i++) worker()]);
+    await ask(channels, 0, 0.9);
+    await ask(having(Answer.dead), 0.9, 1);
+    final again = having(Answer.plays).take(8).toList();
+    await ask(again, 1, 1);
+    if (again.every((c) => found[c.id] != Answer.plays)) return {};
   } finally {
     client.close(force: true);
   }

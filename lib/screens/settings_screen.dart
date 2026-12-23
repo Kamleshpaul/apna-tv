@@ -579,7 +579,8 @@ class _ToggleRow extends StatelessWidget {
       onTap: () => onChanged(!value),
       builder: (context, focused) => Container(
         constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        // Room for the line around it that shows where the remote is.
+        padding: EdgeInsets.symmetric(vertical: 10, horizontal: AppScope.read(context).isTv ? 14 : 0),
         child: Row(
           children: [
             Expanded(

@@ -62,6 +62,7 @@ class _GuideScreenState extends State<GuideScreen> {
         _from = math.max(_from, _floor(now));
         _moment = math.max(_moment, _from);
       });
+      _loadSoon();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadSoon());
   }
@@ -353,9 +354,10 @@ class _GuideScreenState extends State<GuideScreen> {
                       _tap(CupertinoIcons.chevron_back, 'Back', () => Navigator.of(context).pop()),
                     const Expanded(child: PageTitle('TV guide')),
                     if (state.isTv && !onDesktop)
-                      const Flexible(
+                      const Expanded(
                         child: Text(
                           'OK: watch, or remind me later',
+                          textAlign: TextAlign.end,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 14, color: Tok.muted),
