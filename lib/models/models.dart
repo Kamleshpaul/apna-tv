@@ -81,20 +81,26 @@ class Channel {
   /// Sorted by start time; empty when there is no schedule.
   final List<Programme> programmes;
 
-  Channel copyWith({String? url, String? licenseUrl, List<Programme>? programmes}) => Channel(
+  /// The same channel with [number], which may be null.
+  Channel withNumber(int? number) => _copy(number, url, licenseUrl, programmes);
+
+  Channel copyWith({String? url, String? licenseUrl, List<Programme>? programmes}) =>
+      _copy(number, url ?? this.url, licenseUrl ?? this.licenseUrl, programmes ?? this.programmes);
+
+  Channel _copy(int? number, String url, String? licenseUrl, List<Programme> programmes) => Channel(
     id: id,
     source: source,
     name: name,
-    url: url ?? this.url,
+    url: url,
     description: description,
     logo: logo,
     group: group,
     region: region,
     number: number,
     isHd: isHd,
-    licenseUrl: licenseUrl ?? this.licenseUrl,
+    licenseUrl: licenseUrl,
     headers: headers,
-    programmes: programmes ?? this.programmes,
+    programmes: programmes,
   );
 
   Programme? nowAt(int nowMs) {
@@ -151,6 +157,7 @@ class AppSettings {
   const AppSettings({
     this.favourites = const [],
     this.recent = const [],
+    this.numbers = const {},
     this.quality = Quality.auto,
     this.resumeLast = false,
     this.samsungEnabled = true,
@@ -163,6 +170,9 @@ class AppSettings {
 
   /// Most recent first.
   final List<String> recent;
+
+  /// The channel numbers the user chose, by channel id.
+  final Map<String, int> numbers;
   final Quality quality;
   final bool resumeLast;
   final bool samsungEnabled;
@@ -175,6 +185,7 @@ class AppSettings {
   AppSettings copyWith({
     List<String>? favourites,
     List<String>? recent,
+    Map<String, int>? numbers,
     Quality? quality,
     bool? resumeLast,
     bool? samsungEnabled,
@@ -184,6 +195,7 @@ class AppSettings {
   }) => AppSettings(
     favourites: favourites ?? this.favourites,
     recent: recent ?? this.recent,
+    numbers: numbers ?? this.numbers,
     quality: quality ?? this.quality,
     resumeLast: resumeLast ?? this.resumeLast,
     samsungEnabled: samsungEnabled ?? this.samsungEnabled,
@@ -195,6 +207,7 @@ class AppSettings {
   Map<String, dynamic> toJson() => {
     'favourites': favourites,
     'recent': recent,
+    'numbers': numbers,
     'quality': quality.name,
     'resumeLast': resumeLast,
     'samsungEnabled': samsungEnabled,
@@ -208,6 +221,11 @@ class AppSettings {
     return AppSettings(
       favourites: strings(j['favourites']),
       recent: strings(j['recent']),
+      numbers: {
+        if (j['numbers'] case final Map<String, dynamic> numbers)
+          for (final MapEntry(:key, :value) in numbers.entries)
+            if (value is int) key: value,
+      },
       quality: Quality.values.asNameMap()[j['quality']] ?? Quality.auto,
       resumeLast: j['resumeLast'] == true,
       samsungEnabled: j['samsungEnabled'] != false,

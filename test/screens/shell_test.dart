@@ -408,6 +408,9 @@ void main() {
     await tester.longPress(
       find.widgetWithText(ChannelCard, 'Alpha News').first,
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove from favourites'));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Alpha News'), findsNothing);
     expect(find.text('Beta Sports'), findsWidgets);
@@ -962,4 +965,36 @@ void main() {
       await open('Home');
     });
   }
+
+  testWidgets('holding a channel lets the user give it a number', (tester) async {
+    final state = await _pumpShell(tester, isTv: false, size: const Size(360, 640), textScale: 1.5);
+    await tester.tap(find.descendant(of: find.byType(PhoneNav), matching: find.text('Favourites')));
+    await tester.pumpAndSettle();
+    Future<void> openDialog() async {
+      await tester.longPress(find.textContaining('Delta News').hitTestable().first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('channel number'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    await openDialog();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('from 1 to 9999'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '1');
+    await tester.pumpAndSettle();
+    expect(find.text('Alpha News has this number now and will lose it.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '12345');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(state.settings.numbers, {'iptv:1': 1234});
+    expect(find.textContaining('1234'), findsWidgets, reason: 'the card shows it');
+
+    await openDialog();
+    await tester.tap(find.text('Use original'));
+    await tester.pumpAndSettle();
+    expect(state.settings.numbers, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
 }

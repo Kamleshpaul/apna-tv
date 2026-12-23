@@ -24,6 +24,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final FocusNode _jioFocus = FocusNode(debugLabel: 'jio-button');
   final FocusNode _addFocus = FocusNode(debugLabel: 'add-playlist-button');
   final FocusNode _clearRecentFocus = FocusNode(debugLabel: 'clear-recent-button');
+  final FocusNode _clearNumbersFocus = FocusNode(debugLabel: 'clear-numbers-button');
   final FocusNode _clearFavouritesFocus = FocusNode(debugLabel: 'clear-favourites-button');
 
   @override
@@ -32,6 +33,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _addFocus.dispose();
     _clearRecentFocus.dispose();
     _clearFavouritesFocus.dispose();
+    _clearNumbersFocus.dispose();
     super.dispose();
   }
 
@@ -108,6 +110,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!ok || !mounted) return;
     AppScope.read(context).clearFavourites();
     _refocus(_clearFavouritesFocus);
+  }
+
+  Future<void> _clearNumbers() async {
+    final ok = await _confirm('Reset channel numbers?', 'Every channel gets back its original number.', 'Reset');
+    if (!ok || !mounted) return;
+    AppScope.read(context).clearNumbers();
+    _refocus(_clearNumbersFocus);
   }
 
   static const _note = TextStyle(color: Tok.muted, fontSize: 15, height: 1.4);
@@ -307,7 +316,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Text(w, style: const TextStyle(color: Tok.muted, fontSize: 13)),
             ),
         ]),
-        _section(5, CupertinoIcons.clock_fill, 'Recent channels and favourites', [
+        _section(5, CupertinoIcons.clock_fill, 'Your channels', [
           Wrap(
             spacing: 10,
             runSpacing: 10,
@@ -321,6 +330,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 label: 'Clear favourites',
                 focusNode: _clearFavouritesFocus,
                 onTap: () => unawaited(_clearFavourites()),
+              ),
+              PillButton(
+                label: 'Reset channel numbers',
+                focusNode: _clearNumbersFocus,
+                onTap: () => unawaited(_clearNumbers()),
               ),
             ],
           ),

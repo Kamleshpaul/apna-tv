@@ -9,6 +9,7 @@ import '../providers/app_state.dart';
 import '../services/tv_player.dart';
 import '../theme/theme.dart';
 import '../widgets/channel_card.dart';
+import '../widgets/channel_menu.dart';
 import '../widgets/glass.dart';
 import '../widgets/motion.dart';
 import '../widgets/pressable.dart';
@@ -122,6 +123,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   final _favouriteFocus = FocusNode(debugLabel: 'player-favourite');
   final _qualityFocus = FocusNode(debugLabel: 'player-quality');
   final _fillFocus = FocusNode(debugLabel: 'player-fill');
+  final _numberFocus = FocusNode(debugLabel: 'player-number');
   final _audioFocus = FocusNode(debugLabel: 'player-audio');
   final _captionsFocus = FocusNode(debugLabel: 'player-captions');
   final _tryAgainFocus = FocusNode(debugLabel: 'player-try-again');
@@ -231,6 +233,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       _favouriteFocus,
       _qualityFocus,
       _fillFocus,
+      _numberFocus,
       _audioFocus,
       _captionsFocus,
       _tryAgainFocus,
@@ -307,7 +310,8 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     setState(() => _digitBuffer = '');
     final number = int.tryParse(text);
     if (number == null) return;
-    final inList = _channels.indexWhere((c) => c.number == number);
+    // The numbers may have changed since the list was made.
+    final inList = _channels.indexWhere((c) => (_readState()?.byId(c.id) ?? c).number == number);
     if (inList >= 0) {
       _gotoIndex(inList);
       return;
@@ -378,7 +382,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     // turn (for example returning focus when a list closes) must win, and
     // a node that is about to unmount still looks focused until then.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || _covered) return;
       final primary = FocusManager.instance.primaryFocus;
       if (primary == null) return;
       final known = <FocusNode>[
@@ -387,6 +391,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
         _favouriteFocus,
         _qualityFocus,
         _fillFocus,
+        _numberFocus,
         _audioFocus,
         _captionsFocus,
         _tryAgainFocus,
@@ -439,9 +444,12 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   // ---------------------------------------------------------------------------
   // Controls visibility and focus
 
+  /// A dialog is open above the player and keeps the focus.
+  bool _covered = false;
+
   void _requestFocusSoon(FocusNode node) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || _covered) return;
       if (node.context != null) node.requestFocus();
     });
   }
@@ -458,7 +466,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   void _restartHideTimer() {
     _hideTimer?.cancel();
     _hideTimer = null;
-    if (!_controlsVisible || _shouldStayVisible) return;
+    if (!_controlsVisible || _shouldStayVisible || _covered) return;
     _hideTimer = Timer(_hideAfter, () {
       if (!mounted) return;
       if (_controlsVisible && !_shouldStayVisible) _hideControls();
@@ -488,7 +496,8 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
       ..add(_playPauseFocus)
       ..add(_favouriteFocus)
       ..add(_qualityFocus)
-      ..add(_fillFocus);
+      ..add(_fillFocus)
+      ..add(_numberFocus);
     if (_state.audioTracks.length > 1) nodes.add(_audioFocus);
     if (_state.hasCaptions) nodes.add(_captionsFocus);
     return nodes;
@@ -570,6 +579,14 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _readState()?.toggleFavourite(_channel);
     if (mounted) setState(() {});
     _poke();
+  }
+
+  Future<void> _editNumber() async {
+    _hideTimer?.cancel();
+    _covered = true;
+    await showNumberDialog(context, _channel);
+    _covered = false;
+    _showControls(focus: _numberFocus);
   }
 
   void _toggleFill() {
@@ -1061,6 +1078,14 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                           ? CupertinoIcons.arrow_down_right_arrow_up_left
                           : CupertinoIcons.arrow_up_left_arrow_down_right,
                       onTap: _toggleFill,
+                    ),
+                    PillButton(
+                      key: const ValueKey('number-button'),
+                      focusNode: _numberFocus,
+                      label: 'Channel number',
+                      round: true,
+                      icon: CupertinoIcons.number,
+                      onTap: () => unawaited(_editNumber()),
                     ),
                     if (state.audioTracks.length > 1)
                       PillButton(

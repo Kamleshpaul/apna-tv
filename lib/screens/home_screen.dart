@@ -8,6 +8,7 @@ import '../models/models.dart';
 import '../providers/app_state.dart';
 import '../theme/theme.dart';
 import '../widgets/channel_card.dart';
+import '../widgets/channel_menu.dart';
 import '../widgets/channel_grid.dart';
 import '../widgets/glass.dart';
 import '../widgets/logo.dart';
@@ -214,7 +215,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 label: favourite ? 'Favourite' : 'Add to favourites',
                 round: true,
                 leading: (color) => Heart(filled: favourite, color: favourite ? Tok.live : color),
-                onTap: () => toggleFavouriteWithNotice(context, channel),
+                onTap: () => showChannelMenu(context, channel),
               ),
             ],
           ),

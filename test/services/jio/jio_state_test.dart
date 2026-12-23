@@ -66,4 +66,31 @@ void main() {
     expect(s.channels.length, 1);
     expect(s.warnings.single, contains('503'));
   });
+
+  test('own channel numbers: taken from others, kept on reload, reset', () async {
+    fake.json('/getMobileChannelList/get/', {
+      'result': [
+        {'channel_id': 1, 'channel_name': 'A', 'channel_order': 101},
+        {'channel_id': 2, 'channel_name': 'B', 'channel_order': 102},
+        {'channel_id': 3, 'channel_name': 'C', 'channel_order': 103},
+      ],
+    });
+    final s = state();
+    await s.refresh();
+    List<int?> numbers() => [for (final id in [1, 2, 3]) s.byId('jio:$id')!.number];
+    expect(numbers(), [101, 102, 103]);
+    s.setNumber(s.byId('jio:1')!, 5);
+    expect(numbers(), [5, 102, 103]);
+    s.setNumber(s.byId('jio:2')!, 103);
+    expect(numbers(), [5, 103, null], reason: 'the original owner gives way');
+    s.setNumber(s.byId('jio:3')!, 5);
+    expect(numbers(), [101, 103, 5], reason: 'a number has one owner');
+    await s.refresh();
+    expect(numbers(), [101, 103, 5]);
+    s.setNumber(s.byId('jio:2')!, null);
+    expect(numbers(), [101, 102, 5]);
+    s.clearNumbers();
+    expect(numbers(), [101, 102, 103]);
+    await pumpEventQueue();
+  });
 }

@@ -534,6 +534,32 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('the number dialog keeps the focus while the channel plays on', (tester) async {
+    final state = makeState();
+    final fake = FakeTvPlayerController();
+    await pumpPlayer(tester, state: state, fake: fake, list: channels, start: channels[0]);
+    fake.emit(PlayerStatus.playing);
+    await tester.pump();
+    await tapKey(tester, const ValueKey('number-button'));
+    await tester.pump(const Duration(milliseconds: 400));
+    fake.emit(PlayerStatus.buffering);
+    await tester.pump();
+    fake.emit(PlayerStatus.playing);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pump();
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, '1');
+    expect(field.focusNode!.hasPrimaryFocus, isTrue);
+    await tester.enterText(find.byType(TextField), '77');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(state.settings.numbers, {'a': 77});
+    expect(buttonHasFocus(tester, const ValueKey('number-button')), isTrue);
+    expect(fake.opens.length, 1);
+    await finish(tester);
+  });
+
   testWidgets('digits fall back to AppState channels', (tester) async {
     final state = makeState();
     await tester.runAsync(() async {

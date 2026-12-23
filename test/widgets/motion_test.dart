@@ -179,6 +179,11 @@ void main() {
     }
     final card = find.byType(ChannelRow).first;
     await tester.longPress(card);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Add to favourites'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 200));
     expect(state.settings.favourites, ['sam:0']);
     await tester.fling(find.byType(GridView), const Offset(0, -500), 1500);

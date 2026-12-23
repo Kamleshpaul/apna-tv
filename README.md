@@ -3,7 +3,7 @@
 Live Indian TV for Android TV and Android phones, built with Flutter. A personal project, installed as an APK.
 
 - Channels from JioTV (with your own Jio number), Samsung TV Plus, iptv-org and your own M3U playlists
-- Works with a TV remote or by touch: home rows, browse, search, favourites, channel numbers
+- Works with a TV remote or by touch: home rows, browse, search, favourites, channel numbers (hold a channel to give it your own)
 - Quality, audio track, subtitle and screen-fill choices in the player
 - The Jio sign-in is kept encrypted on the device and only sent to Jio
 

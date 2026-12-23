@@ -14,6 +14,7 @@ void main() {
     final store = Store(dir);
     await store.save(AppSettings(
       favourites: const ['sam:1'],
+      numbers: const {'sam:1': 5},
       quality: Quality.medium,
       hideAdult: false,
       playlists: const [Playlist(name: 'Mine', url: 'http://a/b.m3u')],
@@ -22,6 +23,7 @@ void main() {
     expect(s.quality, Quality.medium);
     expect(s.hideAdult, false);
     expect(s.favourites, ['sam:1']);
+    expect(s.numbers, {'sam:1': 5});
     expect(s.playlists.single.name, 'Mine');
   });
 

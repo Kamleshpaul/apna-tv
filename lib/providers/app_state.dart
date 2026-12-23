@@ -101,15 +101,32 @@ class AppState extends ChangeNotifier {
   }
 
   void _rebuild() {
-    _all = [
+    _all = _numbered([
       ...catalog(Source.playlist).channels,
       for (final c in catalog(Source.jio).channels)
         if (_jioGuide[c.id] case final guide?) c.copyWith(programmes: guide) else c,
       ...catalog(Source.samsung).channels,
       ...catalog(Source.iptvOrg).channels,
-    ];
+    ]);
     _byId = {for (final c in _all) c.id: c};
     notifyListeners();
+  }
+
+  /// [channels] with the user's own numbers. A number the user gave away no longer belongs to the
+  /// channel that came with it.
+  List<Channel> _numbered(List<Channel> channels) {
+    final own = _settings.numbers;
+    if (own.isEmpty) return channels;
+    final taken = {for (final c in channels) ?own[c.id]};
+    return [
+      for (final c in channels)
+        if (own[c.id] case final number?)
+          c.withNumber(number)
+        else if (taken.contains(c.number))
+          c.withNumber(null)
+        else
+          c,
+    ];
   }
 
   Future<Catalog> _fetchJio() async {
@@ -189,6 +206,22 @@ class AppState extends ChangeNotifier {
   void markWatched(Channel c) => _update(_settings.copyWith(
     recent: [c.id, ..._settings.recent.where((id) => id != c.id)].take(AppSettings.maxRecent).toList(),
   ));
+
+  /// Gives [c] a number of the user's own, taking it from any other channel; null brings back the
+  /// one it came with.
+  void setNumber(Channel c, int? number) {
+    _update(_settings.copyWith(numbers: {
+      for (final MapEntry(:key, :value) in _settings.numbers.entries)
+        if (key != c.id && value != number) key: value,
+      c.id: ?number,
+    }));
+    _rebuild();
+  }
+
+  void clearNumbers() {
+    _update(_settings.copyWith(numbers: const {}));
+    _rebuild();
+  }
 
   void clearRecent() => _update(_settings.copyWith(recent: const []));
   void clearFavourites() => _update(_settings.copyWith(favourites: const []));

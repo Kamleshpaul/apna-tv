@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../providers/app_state.dart';
 import '../screens/player_screen.dart';
 import '../theme/theme.dart';
+import 'channel_menu.dart';
 import 'glass.dart';
 import 'motion.dart';
 import 'pressable.dart';
@@ -27,18 +28,6 @@ Future<void> openPlayer(BuildContext context, Channel channel, List<Channel> lis
       builder: (_) => PlayerScreen(channel: channel, list: list),
     ),
   );
-}
-
-void toggleFavouriteWithNotice(BuildContext context, Channel c) {
-  final added = AppScope.read(context).toggleFavourite(c);
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 2),
-        content: Text(added ? '${c.name} added to favourites' : '${c.name} removed from favourites'),
-      ),
-    );
 }
 
 /// `12 min left`, for something that ends at [endMs].
@@ -83,6 +72,8 @@ class _Caption extends StatelessWidget {
   Widget build(BuildContext context) {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final now = channel.nowAt(nowMs);
+    final number = AppScope.of(context).settings.numbers[channel.id]; // only the user's own
+    final below = [if (number != null) '$number', now == null ? channel.group : channel.name].join('  ·  ');
     final small = TextStyle(fontSize: size - 1.5, height: 1.4, color: Tok.muted);
     Text line(String text, TextStyle style) => Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
     return Column(
@@ -97,7 +88,7 @@ class _Caption extends StatelessWidget {
                 Heart(filled: true, size: size - 2, showEmpty: false),
                 const SizedBox(width: 4),
               ],
-              Flexible(child: line(now == null ? channel.group : channel.name, small)),
+              Flexible(child: line(below, small)),
               if (now != null && withTime)
                 // The name gives way first, but not all of it.
                 ConstrainedBox(
@@ -127,7 +118,7 @@ enum CardShape {
   static CardShape of(Source source) => source == Source.jio ? poster : square;
 }
 
-/// What's on a channel: its picture and two lines of text. Hold to add to favourites.
+/// What's on a channel: its picture and two lines of text. Hold for more, such as favourites.
 class ChannelCard extends StatelessWidget {
   const ChannelCard({super.key, required this.channel, required this.list, this.shape = CardShape.wide});
   final Channel channel;
@@ -145,7 +136,7 @@ class ChannelCard extends StatelessWidget {
     glow: false,
     frame: false,
     onTap: () => openPlayer(context, channel, list),
-    onLongPress: () => toggleFavouriteWithNotice(context, channel),
+    onLongPress: () => showChannelMenu(context, channel),
     builder: (context, focused) => shape == CardShape.wide
         ? _wide(context, focused)
         : Column(
@@ -234,7 +225,7 @@ class ChannelRow extends StatelessWidget {
     radius: Tok.radius,
     onFocus: () => wallpaperOf(channel),
     onTap: () => openPlayer(context, channel, list),
-    onLongPress: () => toggleFavouriteWithNotice(context, channel),
+    onLongPress: () => showChannelMenu(context, channel),
     builder: (context, focused) => Row(
       children: [
         SizedBox.square(dimension: 58, child: Cut(radius: 15, child: ShowPicture(channel, upright: true))),
