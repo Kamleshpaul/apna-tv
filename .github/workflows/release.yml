@@ -81,16 +81,33 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the notes need the commits since the last release
       - uses: actions/download-artifact@v8
         with:
           merge-multiple: true
+      - name: Write the release notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          last=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^" 2> /dev/null || true)
+          {
+            echo "## What's new"
+            git log --no-merges --format='- %s' "${last:+$last..}$GITHUB_REF_NAME"
+            echo
+            echo "## Which file"
+            echo "- Android TV: \`ApnaTV-tv-$version.apk\`"
+            echo "- Android phone: \`ApnaTV-mobile-$version.apk\`"
+            echo "- Mac: \`ApnaTV-mac-$version.zip\`"
+            echo "- Windows: \`ApnaTV-windows-$version.zip\`"
+          } > notes.md
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --draft --title "Apna TV ${GITHUB_REF_NAME#v}" --generate-notes
+            gh release create "$GITHUB_REF_NAME" --draft --title "Apna TV ${GITHUB_REF_NAME#v}" --notes-file notes.md
           gh release upload "$GITHUB_REF_NAME" ApnaTV-*.apk --clobber
           gh release edit "$GITHUB_REF_NAME" --draft=false
 
