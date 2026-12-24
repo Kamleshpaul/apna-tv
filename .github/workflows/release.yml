@@ -142,6 +142,9 @@ jobs:
           flutter build ${{ matrix.target }} --release
           --build-name "${GITHUB_REF_NAME#v}" --build-number $((GITHUB_RUN_NUMBER + 1))
 
+      - name: The page for protected channels is in the app
+        run: find build -path '*Release*' -name watch.html | grep .
+
       - name: Pack for Mac
         if: matrix.name == 'mac'
         run: >

@@ -372,7 +372,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     final previousStatus = _playerState.status;
     final nextStatus = next.status;
     if (nextStatus == PlayerStatus.error && previousStatus != PlayerStatus.error) {
-      _readState()?.channelFailed(_channel);
+      if (!_controller.isProtected) _readState()?.channelFailed(_channel);
     } else if (nextStatus == PlayerStatus.playing && _playedGeneration != _generation) {
       _readState()?.channelPlayed(_channel);
     }
@@ -1425,7 +1425,10 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(CupertinoIcons.exclamationmark_triangle, color: Tok.live, size: 34),
+                if (state.browser == null)
+                  const Icon(CupertinoIcons.exclamationmark_triangle, color: Tok.live, size: 34)
+                else
+                  const Icon(CupertinoIcons.lock_fill, color: Tok.text, size: 30),
                 const SizedBox(height: 10),
                 Text(
                   state.error ?? 'This channel is not playing.',
@@ -1441,12 +1444,12 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                     PillButton(
                       key: const ValueKey('try-again-button'),
                       focusNode: _tryAgainFocus,
-                      label: 'Try again',
-                      icon: CupertinoIcons.arrow_clockwise,
+                      label: state.browser == null ? 'Try again' : 'Watch in ${state.browser}',
+                      icon: state.browser == null ? CupertinoIcons.arrow_clockwise : CupertinoIcons.play_fill,
                       primary: true,
                       onTap: () {
                         _poke();
-                        _swallow(_controller.retry());
+                        _swallow(state.browser == null ? _controller.retry() : _controller.watchInBrowser());
                       },
                     ),
                     PillButton(

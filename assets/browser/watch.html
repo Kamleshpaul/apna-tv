@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Apna TV</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #f5f5f7; font: 16px/1.4 system-ui, sans-serif; overflow: hidden; }
+  video { width: 100%; height: 100%; outline: none; }
+  p { position: fixed; inset: 0; margin: auto; width: min(420px, 80vw); height: fit-content; text-align: center; pointer-events: none; }
+</style>
+<video autoplay controls></video>
+<p>Opening the channel…</p>
+<script src="shaka.js"></script>
+<script>
+  const about = new URLSearchParams(location.hash.slice(1));
+  const video = document.querySelector('video'), note = document.querySelector('p');
+  document.title = about.get('name') || 'Apna TV';
+
+  let over = false, player;
+  const say = (text) => { note.textContent = text; document.body.dataset.state = text ? 'note' : 'playing'; };
+  video.addEventListener('playing', () => over || say(''));
+  // Without this, Chrome may wait for a click.
+  video.addEventListener('canplay', () => video.play().catch(() => over || say('Press play to start.')), { once: true });
+  addEventListener('keydown', (e) => {
+    if (e.key === 'f') document.fullscreenElement ? document.exitFullscreen() : video.requestFullscreen();
+    if (e.key === 'm') video.muted = !video.muted;
+  });
+
+  const failed = (error) => {
+    if (over || error.severity === 1) return; // Shaka gets over the small ones by itself
+    over = true;
+    player?.destroy();
+    video.hidden = true;
+    const { REQUESTED_KEY_SYSTEM_CONFIG_UNAVAILABLE, LICENSE_REQUEST_FAILED, LICENSE_RESPONSE_REJECTED,
+      RESTRICTIONS_CANNOT_BE_MET } = shaka.util.Error.Code;
+    document.body.dataset.code = error.code;
+    say(({
+      [REQUESTED_KEY_SYSTEM_CONFIG_UNAVAILABLE]: "This browser can't play copy-protected video.",
+      [LICENSE_REQUEST_FAILED]: "JioTV doesn't allow this channel on a computer. It plays in the Android app.",
+      [LICENSE_RESPONSE_REJECTED]: "JioTV doesn't allow this channel on a computer. It plays in the Android app.",
+      [RESTRICTIONS_CANNOT_BE_MET]: "This channel doesn't allow this computer's screen. It plays in the Android app.",
+    })[error.code] || `The channel stopped. Close this window and open it again in Apna TV. (${error.code || error})`);
+  };
+
+  (async () => {
+    shaka.polyfill.installAll();
+    if (!shaka.Player.isBrowserSupported()) return say("This browser can't play this channel.");
+    player = new shaka.Player();
+    await player.attach(video);
+    player.addEventListener('error', (e) => failed(e.detail));
+    player.configure({
+      drm: { servers: { 'com.widevine.alpha': new URL('licence', location.href).href } },
+      streaming: { bufferingGoal: 20 },
+    });
+    await player.load(about.get('video'), null, 'application/dash+xml');
+  })().catch(failed);
+</script>
+</html>

@@ -68,6 +68,11 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Plays copy-protected channels in a browser; Android can do without.
+  assets:
+    - path: assets/browser/
+      platforms: [macos, windows]
+
   fonts:
     - family: Inter
       fonts:

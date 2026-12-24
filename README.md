@@ -88,6 +88,13 @@ Needs 64-bit Windows 10 or 11.
 For an icon on the desktop: right-click `my_tv.exe`, then **Send to → Desktop (create shortcut)**. F11 switches to full
 screen.
 
+## Copy-protected channels on Mac and Windows
+
+Some JioTV channels are copy-protected. Android plays them itself; on a computer the app offers to open them in a window
+of Google Chrome (or Microsoft Edge), with your own JioTV sign-in. JioTV decides which channels it allows there.
+
+## New versions on Mac and Windows
+
 New versions are not offered by themselves on Mac and Windows: download the new zip and replace the old app.
 
 ## Build

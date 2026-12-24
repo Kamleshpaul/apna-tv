@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
 import 'providers/app_state.dart';
+import 'services/browser_player.dart';
 import 'services/jio/jio_client.dart';
 import 'services/net.dart';
 import 'services/pictures.dart';
@@ -33,6 +34,7 @@ Future<void> main() async {
       systemNavigationBarContrastEnforced: false,
     ),
   );
+  if (onDesktop) BrowserPlayer.setUp();
   if (onWindows) {
     MediaKit.ensureInitialized();
     HardwareKeyboard.instance.addHandler((e) {

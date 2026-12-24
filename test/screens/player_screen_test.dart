@@ -25,6 +25,10 @@ class FakeTvPlayerController extends TvPlayerController {
   int playCalls = 0;
   int pauseCalls = 0;
   int retryCalls = 0;
+  int browserCalls = 0;
+
+  @override
+  Future<void> watchInBrowser() async => browserCalls++;
 
   int height = 0;
   List<AudioTrack> tracks = const [];
@@ -319,6 +323,18 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     expect(find.byKey(const ValueKey('quality-list')), findsOneWidget);
     expect(find.byKey(const ValueKey('play-pause-button')), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('a protected channel on a computer offers the browser', (tester) async {
+    final fake = FakeTvPlayerController();
+    await pumpPlayer(tester, state: makeState(), fake: fake, list: channels, start: channels[0]);
+    fake.value = const PlayerState(status: PlayerStatus.error, error: 'Protected', browser: 'Chrome');
+    await tester.pump();
+    expect(find.text('Try again'), findsNothing);
+    await tester.tap(find.text('Watch in Chrome'));
+    await tester.pump();
+    expect((fake.browserCalls, fake.retryCalls), (1, 0));
     await finish(tester);
   });
 

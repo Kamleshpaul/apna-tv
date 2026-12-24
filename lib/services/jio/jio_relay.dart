@@ -21,6 +21,9 @@ class JioRelay {
   final JioClient _client;
   final http.Client _http;
   HttpServer? _server;
+
+  /// Files of the page that plays protected channels in a browser: type and content. Only set on computers.
+  static Future<(String, List<int>)?> Function(String name)? page;
   Future<HttpServer>? _starting;
   final _feeds = <String, _Feed>{};
 
@@ -57,6 +60,11 @@ class JioRelay {
         out.statusCode = HttpStatus.notFound;
       } else if (parts[3] == 'licence') {
         await _licence(feed, request);
+      } else if (parts[4] == null ? await page?.call(parts[3]!) : null case (final type, final content)?) {
+        out
+          ..headers.set('content-type', type)
+          ..contentLength = content.length
+          ..add(content);
       } else if (feed.trusts(parts[3]!)) {
         await _media(feed, parts[3]!, parts[4] ?? '/', request);
       } else {

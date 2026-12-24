@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../models/models.dart';
+import 'browser_player.dart';
 import 'mpv_player.dart';
 
 enum PlayerStatus { idle, buffering, playing, paused, error }
@@ -27,6 +28,7 @@ class PlayerState {
     this.audioTracks = const [],
     this.hasCaptions = false,
     this.captionsOn = false,
+    this.browser,
   });
   final PlayerStatus status;
 
@@ -37,6 +39,9 @@ class PlayerState {
   final List<AudioTrack> audioTracks;
   final bool hasCaptions;
   final bool captionsOn;
+
+  /// Name of the browser that can play this channel instead; only on computers.
+  final String? browser;
 }
 
 bool get onMac => defaultTargetPlatform == TargetPlatform.macOS;
@@ -85,6 +90,7 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
   Future<void> open(Channel channel, Quality quality) async {
     _playWhenOpened = true;
     final wanted = _wanted = channel.copyWith();
+    _closeBrowser();
     if (resolve case final resolve?) {
       value = const PlayerState(status: PlayerStatus.buffering);
       _pendingChannel = null;
@@ -100,6 +106,18 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
       }
       if (_disposed || !identical(_wanted, wanted)) return; // another channel was chosen meanwhile
       if (!_playWhenOpened) return;
+      if (onDesktop && BrowserPlayer.canPlay(channel)) {
+        _protected = channel;
+        final browser = BrowserPlayer.find();
+        value = PlayerState(
+          status: PlayerStatus.error,
+          error: browser == null
+              ? 'This channel is copy-protected. To watch it here, install Google Chrome; the Android app plays it too.'
+              : 'This channel is copy-protected. It plays in a window of ${browser.$1}.',
+          browser: browser?.$1,
+        );
+        return;
+      }
     }
     _pendingChannel = channel;
     _pendingQuality = quality;
@@ -116,6 +134,30 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
       'mimeHint': null,
       'quality': quality.name,
     });
+  }
+
+  /// A channel that only a browser can play, once its address is known.
+  Channel? _protected;
+  bool get isProtected => _protected != null;
+
+  void _closeBrowser() {
+    _protected = null;
+    if (onDesktop) unawaited(BrowserPlayer.close());
+  }
+
+  /// Opens the channel in the browser named in the state.
+  Future<void> watchInBrowser() async {
+    final channel = _protected, browser = BrowserPlayer.find();
+    if (channel == null || browser == null) return;
+    var text = 'Playing in the window of ${browser.$1}. It closes when you choose another channel here.';
+    try {
+      await BrowserPlayer.open(channel, browser);
+    } catch (e) {
+      debugPrint('Browser: $e');
+      text = "${browser.$1} didn't open. Try again.";
+    }
+    if (_disposed || !identical(channel, _protected)) return;
+    value = PlayerState(status: PlayerStatus.error, error: text, browser: browser.$1);
   }
 
   Future<void> play() async {
@@ -166,6 +208,7 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _closeBrowser();
     final channel = _channel;
     _channel = null;
     _viewId = null;
