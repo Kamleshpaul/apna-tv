@@ -1,8 +1,24 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <string>
+#include <utility>
+#include <variant>
 
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+
+std::wstring Wide(const std::string& text) {
+  const int size = static_cast<int>(text.size());
+  const int length =
+      MultiByteToWideChar(CP_UTF8, 0, text.data(), size, nullptr, 0);
+  std::wstring wide(length, L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, text.data(), size, wide.data(), length);
+  return wide;
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -32,6 +48,14 @@ bool FlutterWindow::OnCreate() {
     if (call.method_name() == "fullscreen") {
       ToggleFullscreen();
       result->Success();
+    } else if (call.method_name() == "web_open") {
+      OpenWeb(call.arguments(), std::move(result));
+    } else if (call.method_name() == "web_close") {
+      web_.Close();
+      if (flutter_controller_) {
+        SetFocus(flutter_controller_->view()->GetNativeWindow());
+      }
+      result->Success();
     } else {
       result->NotImplemented();
     }
@@ -48,6 +72,31 @@ bool FlutterWindow::OnCreate() {
   flutter_controller_->ForceRedraw();
 
   return true;
+}
+
+void FlutterWindow::OpenWeb(
+    const flutter::EncodableValue* arguments,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  std::string url, folder;
+  if (const auto* given = std::get_if<flutter::EncodableMap>(arguments)) {
+    for (const auto& [key, value] : *given) {
+      const auto* name = std::get_if<std::string>(&key);
+      const auto* text = std::get_if<std::string>(&value);
+      if (!name || !text) continue;
+      if (*name == "url") url = *text;
+      if (*name == "folder") folder = *text;
+    }
+  }
+  // A std::function has to be copyable, which the result alone isn't.
+  std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>> answer =
+      std::move(result);
+  web_.Open(GetHandle(), Wide(url), Wide(folder), [answer](bool opened) {
+    if (opened) {
+      answer->Success();
+    } else {
+      answer->Error("web", "WebView2 did not open");
+    }
+  });
 }
 
 void FlutterWindow::ToggleFullscreen() {
@@ -75,6 +124,7 @@ void FlutterWindow::ToggleFullscreen() {
 }
 
 void FlutterWindow::OnDestroy() {
+  web_.Close();
   channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -103,5 +153,20 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
       break;
   }
 
-  return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+  const LRESULT result =
+      Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+  if (web_.IsOpen()) {
+    switch (message) {
+      case WM_SIZE:
+        web_.Fit();
+        break;
+      case WM_MOVE:
+        web_.Moved();
+        break;
+      case WM_ACTIVATE:
+        if (LOWORD(wparam) != WA_INACTIVE) web_.Focus();
+        break;
+    }
+  }
+  return result;
 }

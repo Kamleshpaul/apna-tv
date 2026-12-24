@@ -9,6 +9,7 @@
 
 #include <memory>
 
+#include "web_player.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -29,6 +30,11 @@ class FlutterWindow : public Win32Window {
   // Covers the whole screen, or goes back to the window from before.
   void ToggleFullscreen();
 
+  // Shows the page that plays copy-protected channels over the Flutter view.
+  void OpenWeb(const flutter::EncodableValue* arguments,
+               std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
+
+  WebPlayer web_;
   bool fullscreen_ = false;
   WINDOWPLACEMENT before_ = {sizeof(WINDOWPLACEMENT)};
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;

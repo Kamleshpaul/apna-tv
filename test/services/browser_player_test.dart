@@ -13,6 +13,8 @@ import 'package:my_tv/services/tv_player.dart';
 import 'jio/fake_jio.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  BrowserPlayer.start = (_, _) => throw StateError('no browser in tests');
   const locked = Channel(
     id: 'jio:9',
     source: Source.jio,
@@ -26,6 +28,8 @@ void main() {
     expect('${page.removeFragment()}', 'http://127.0.0.1:81/secret/9/watch');
     expect(Uri.splitQueryString(page.fragment), {
       'name': 'Star & Co #1',
+      'base': '/secret/9/',
+      'turn': '0',
       'video': '/secret/9/a.jio.com/z/i.mpd?hdnea=t&x=1',
     });
     expect(
@@ -76,6 +80,31 @@ void main() {
     expect((await http.get(page.replace(path: '/wrong/9/watch'))).statusCode, 404);
   });
 
+  test('a page that waits for its next channel gets the address and stays; an old page is not heard', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    addTearDown(() => BrowserPlayer.onCommand = null);
+    await BrowserPlayer.close();
+    final turn = BrowserPlayer.turn;
+    final heard = <String>[];
+    BrowserPlayer.onCommand = heard.add;
+    expect((await BrowserPlayer.answer('do-next-${turn - 1}'))!.$2, isEmpty);
+    expect(heard, isEmpty);
+
+    final reply = BrowserPlayer.answer('do-next-$turn');
+    await pumpEventQueue();
+    expect(heard, ['next']);
+    await BrowserPlayer.close(unlessWaiting: true);
+    await BrowserPlayer.open(locked);
+    final next = Uri.splitQueryString(utf8.decode((await reply)!.$2));
+    expect((next['name'], next['turn']), ('Star & Co #1', '${turn + 1}'));
+
+    final given = BrowserPlayer.answer('do-previous-${turn + 1}');
+    await pumpEventQueue();
+    await BrowserPlayer.close(); // the next channel is an ordinary one
+    expect((await given)!.$2, isEmpty);
+  });
+
   for (final (platform, inBrowser) in [
     (TargetPlatform.macOS, true),
     (TargetPlatform.windows, true),
@@ -93,8 +122,8 @@ void main() {
       expect(player.isProtected, inBrowser);
       expect(sent.contains('open'), !inBrowser);
       expect(player.value.status, inBrowser ? PlayerStatus.error : PlayerStatus.buffering);
-      if (inBrowser) expect(player.value.error, startsWith('This channel is copy-protected.'));
-      if (!inBrowser) expect(player.value.browser, isNull);
+      if (inBrowser) expect(player.value.error, isNotEmpty);
+      expect(player.value.protected, inBrowser);
     });
   }
 }

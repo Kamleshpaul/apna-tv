@@ -28,7 +28,7 @@ class PlayerState {
     this.audioTracks = const [],
     this.hasCaptions = false,
     this.captionsOn = false,
-    this.browser,
+    this.protected = false,
   });
   final PlayerStatus status;
 
@@ -40,8 +40,8 @@ class PlayerState {
   final bool hasCaptions;
   final bool captionsOn;
 
-  /// Name of the browser that can play this channel instead; only on computers.
-  final String? browser;
+  /// Played by [BrowserPlayer]; only on computers.
+  final bool protected;
 }
 
 bool get onMac => defaultTargetPlatform == TargetPlatform.macOS;
@@ -90,7 +90,9 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
   Future<void> open(Channel channel, Quality quality) async {
     _playWhenOpened = true;
     final wanted = _wanted = channel.copyWith();
-    _closeBrowser();
+    _protected = null;
+    // It stays open while it waits to hear whether the next channel is a protected one too.
+    if (onDesktop) unawaited(BrowserPlayer.close(unlessWaiting: true));
     if (resolve case final resolve?) {
       value = const PlayerState(status: PlayerStatus.buffering);
       _pendingChannel = null;
@@ -100,6 +102,7 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
         channel = await resolve(channel);
       } catch (e) {
         if (!_disposed && identical(_wanted, wanted)) {
+          if (onDesktop) unawaited(BrowserPlayer.close());
           value = PlayerState(status: PlayerStatus.error, error: '$e');
         }
         return;
@@ -108,16 +111,10 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
       if (!_playWhenOpened) return;
       if (onDesktop && BrowserPlayer.canPlay(channel)) {
         _protected = channel;
-        final browser = BrowserPlayer.find();
-        value = PlayerState(
-          status: PlayerStatus.error,
-          error: browser == null
-              ? 'This channel is copy-protected. To watch it here, install Google Chrome; the Android app plays it too.'
-              : 'This channel is copy-protected. It plays in a window of ${browser.$1}.',
-          browser: browser?.$1,
-        );
-        return;
+        _sayProtected('Opening the protected channel…');
+        return watchInBrowser();
       }
+      if (onDesktop) unawaited(BrowserPlayer.close());
     }
     _pendingChannel = channel;
     _pendingQuality = quality;
@@ -136,28 +133,38 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
     });
   }
 
-  /// A channel that only a browser can play, once its address is known.
+  /// A channel that only [BrowserPlayer] can play, once its address is known.
   Channel? _protected;
   bool get isProtected => _protected != null;
 
-  void _closeBrowser() {
-    _protected = null;
-    if (onDesktop) unawaited(BrowserPlayer.close());
+  /// Hears `next`, `previous` and `back`, chosen on the page that plays a protected channel.
+  void Function(String command)? onBrowserCommand;
+
+  void _onBrowser(String command) {
+    if (_disposed) return;
+    if (command == 'again') return unawaited(retry());
+    if (command != 'closed') return onBrowserCommand?.call(command);
+    if (_protected != null) _sayProtected('The window of this channel was closed.');
   }
 
-  /// Opens the channel in the browser named in the state.
+  void _sayProtected(String text) =>
+      value = PlayerState(status: PlayerStatus.error, error: text, protected: true);
+
+  /// Shows the protected channel in [BrowserPlayer].
   Future<void> watchInBrowser() async {
-    final channel = _protected, browser = BrowserPlayer.find();
-    if (channel == null || browser == null) return;
-    var text = 'Playing in the window of ${browser.$1}. It closes when you choose another channel here.';
+    final channel = _protected;
+    if (channel == null) return;
+    BrowserPlayer.onCommand = _onBrowser;
+    var text = 'This channel is copy-protected and plays in a window of its own.';
     try {
-      await BrowserPlayer.open(channel, browser);
+      await BrowserPlayer.open(channel);
+    } on String catch (e) {
+      text = e;
     } catch (e) {
       debugPrint('Browser: $e');
-      text = "${browser.$1} didn't open. Try again.";
+      text = "The window for this channel didn't open.";
     }
-    if (_disposed || !identical(channel, _protected)) return;
-    value = PlayerState(status: PlayerStatus.error, error: text, browser: browser.$1);
+    if (!_disposed && identical(channel, _protected)) _sayProtected(text);
   }
 
   Future<void> play() async {
@@ -208,7 +215,7 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    _closeBrowser();
+    if (onDesktop) unawaited(BrowserPlayer.close());
     final channel = _channel;
     _channel = null;
     _viewId = null;

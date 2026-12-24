@@ -329,10 +329,10 @@ void main() {
   testWidgets('a protected channel on a computer offers the browser', (tester) async {
     final fake = FakeTvPlayerController();
     await pumpPlayer(tester, state: makeState(), fake: fake, list: channels, start: channels[0]);
-    fake.value = const PlayerState(status: PlayerStatus.error, error: 'Protected', browser: 'Chrome');
+    fake.value = const PlayerState(status: PlayerStatus.error, error: 'Protected', protected: true);
     await tester.pump();
     expect(find.text('Try again'), findsNothing);
-    await tester.tap(find.text('Watch in Chrome'));
+    await tester.tap(find.text('Watch'));
     await tester.pump();
     expect((fake.browserCalls, fake.retryCalls), (1, 0));
     await finish(tester);

@@ -10,6 +10,7 @@ add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "main.cpp"
   "utils.cpp"
+  "web_player.cpp"
   "win32_window.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
   "Runner.rc"
@@ -35,6 +36,26 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
+
+# Edge's engine, for copy-protected channels (web_player.cpp). Linked in, so no DLL is needed next to the app.
+include(FetchContent)
+FetchContent_Declare(webview2
+  URL "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.4443.33"
+  URL_HASH SHA256=a570cb0767db31c525040c4f889aa32cedbd71ff92d5fc2e0e98b85f9530d44b
+  DOWNLOAD_NAME webview2.zip
+)
+FetchContent_GetProperties(webview2)
+if(NOT webview2_POPULATED)
+  FetchContent_Populate(webview2)
+endif()
+if(FLUTTER_TARGET_PLATFORM STREQUAL "windows-arm64")
+  set(WEBVIEW2_ARCH "arm64")
+else()
+  set(WEBVIEW2_ARCH "x64")
+endif()
+target_include_directories(${BINARY_NAME} SYSTEM PRIVATE "${webview2_SOURCE_DIR}/build/native/include")
+target_link_libraries(${BINARY_NAME} PRIVATE
+  "${webview2_SOURCE_DIR}/build/native/${WEBVIEW2_ARCH}/WebView2LoaderStatic.lib" "version.lib")
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)

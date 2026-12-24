@@ -150,7 +150,9 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _channels = widget.list.contains(widget.channel) ? List<Channel>.of(widget.list) : [widget.channel, ...widget.list];
     _index = _channels.indexWhere((c) => c.id == widget.channel.id);
     if (_index < 0) _index = 0;
-    _controller.addListener(_onPlayerState);
+    _controller
+      ..addListener(_onPlayerState)
+      ..onBrowserCommand = _onBrowserCommand;
     WidgetsBinding.instance.addObserver(this);
     _clockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (!mounted) return;
@@ -292,6 +294,18 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     });
     _requestFocusSoon(_restFocus);
     _restartHideTimer();
+  }
+
+  void _onBrowserCommand(String command) {
+    if (!mounted) return;
+    switch (command) {
+      case 'next':
+        _nextChannel();
+      case 'previous':
+        _previousChannel();
+      case 'back':
+        _leave();
+    }
   }
 
   void _nextChannel() => _gotoIndex(_index + 1);
@@ -1425,10 +1439,10 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (state.browser == null)
-                  const Icon(CupertinoIcons.exclamationmark_triangle, color: Tok.live, size: 34)
+                if (state.protected)
+                  const Icon(CupertinoIcons.lock_fill, color: Tok.text, size: 30)
                 else
-                  const Icon(CupertinoIcons.lock_fill, color: Tok.text, size: 30),
+                  const Icon(CupertinoIcons.exclamationmark_triangle, color: Tok.live, size: 34),
                 const SizedBox(height: 10),
                 Text(
                   state.error ?? 'This channel is not playing.',
@@ -1444,12 +1458,12 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                     PillButton(
                       key: const ValueKey('try-again-button'),
                       focusNode: _tryAgainFocus,
-                      label: state.browser == null ? 'Try again' : 'Watch in ${state.browser}',
-                      icon: state.browser == null ? CupertinoIcons.arrow_clockwise : CupertinoIcons.play_fill,
+                      label: state.protected ? 'Watch' : 'Try again',
+                      icon: state.protected ? CupertinoIcons.play_fill : CupertinoIcons.arrow_clockwise,
                       primary: true,
                       onTap: () {
                         _poke();
-                        _swallow(state.browser == null ? _controller.retry() : _controller.watchInBrowser());
+                        _swallow(state.protected ? _controller.watchInBrowser() : _controller.retry());
                       },
                     ),
                     PillButton(

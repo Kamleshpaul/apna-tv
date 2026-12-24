@@ -3,42 +3,164 @@
 <meta charset="utf-8">
 <title>Apna TV</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #000; color: #f5f5f7; font: 16px/1.4 system-ui, sans-serif; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: #000; color: #f5f5f7; font: 600 16px/1.4 Inter, system-ui, sans-serif; overflow: hidden; user-select: none; }
+  body.idle { cursor: none; }
   video { width: 100%; height: 100%; outline: none; }
-  p { position: fixed; inset: 0; margin: auto; width: min(420px, 80vw); height: fit-content; text-align: center; pointer-events: none; }
+  p { position: fixed; inset: 0; margin: auto; width: min(420px, 80vw); height: fit-content; text-align: center; font-weight: 500; pointer-events: none; }
+  header, footer { position: fixed; left: 0; right: 0; display: flex; align-items: center; gap: 12px; padding: 24px 28px; transition: opacity .25s; }
+  header { top: 0; background: linear-gradient(#000a, #0000); }
+  footer { bottom: 0; justify-content: center; background: linear-gradient(#0000, #000a); }
+  .idle header, .idle footer { opacity: 0; pointer-events: none; }
+  h1 { font-size: 20px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button { flex: none; width: 52px; height: 52px; border-radius: 26px; border: 1px solid #ffffff40; background: #3a3a4299; backdrop-filter: blur(20px) saturate(1.6); color: inherit; padding: 0; display: grid; place-items: center; transition: transform .12s, background .12s; }
+  button:hover { background: #5c5c66b3; }
+  button:active { transform: scale(.93); }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
+  #play { width: 72px; height: 72px; border-radius: 36px; }
+  svg { width: 24px; height: 24px; fill: currentColor; }
 </style>
-<video autoplay controls></video>
+<video autoplay></video>
 <p>Opening the channel…</p>
+<header><button id="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15.5 4 17 5.5 10.5 12l6.5 6.500L15.500 20l-8-8z"/></svg></button><h1></h1></header>
+<footer>
+  <button id="previous" aria-label="Previous channel"><svg viewBox="0 0 24 24"><path d="M5 5h2.500v14H5zM20 5v14L8.500 12z"/></svg></button>
+  <button id="play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path/></svg></button>
+  <button id="next" aria-label="Next channel"><svg viewBox="0 0 24 24"><path d="M16.500 5H19v14h-2.500zM4 5l11.500 7L4 19z"/></svg></button>
+  <button id="mute" aria-label="Sound on or off"><svg viewBox="0 0 24 24"><path/></svg></button>
+  <button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z"/></svg></button>
+</footer>
 <script src="shaka.js"></script>
 <script>
-  const about = new URLSearchParams(location.hash.slice(1));
-  const video = document.querySelector('video'), note = document.querySelector('p');
-  document.title = about.get('name') || 'Apna TV';
+  const $ = (q) => document.querySelector(q);
+  const video = $('video'), note = $('p');
+  let about = new URLSearchParams(location.hash.slice(1));
+  let over = false, player, turn = 0, tries = 0, steady;
 
-  let over = false, player;
-  const say = (text) => { note.textContent = text; document.body.dataset.state = text ? 'note' : 'playing'; };
-  video.addEventListener('playing', () => over || say(''));
-  // Without this, Chrome may wait for a click.
-  video.addEventListener('canplay', () => video.play().catch(() => over || say('Press play to start.')), { once: true });
-  addEventListener('keydown', (e) => {
-    if (e.key === 'f') document.fullscreenElement ? document.exitFullscreen() : video.requestFullscreen();
-    if (e.key === 'm') video.muted = !video.muted;
+  // What the app is asked to do. It answers a change of channel with the next protected one, if it is one.
+  const address = (what) => `${about.get('base')}do-${what}-${about.get('turn')}`;
+  const tell = (what) => navigator.sendBeacon(address(what));
+
+  const say = (text) => { note.textContent = text; };
+  const draw = () => {
+    $('#play path').setAttribute('d', video.paused ? 'M7 4v16l13-8z' : 'M6 4h4v16H6zM14 4h4v16h-4z');
+    $('#mute path').setAttribute('d', 'M3 9v6h4l5 5V4L7 9z' + (video.muted
+      ? 'M15 9.400 16.400 8l2.600 2.600L21.600 8 23 9.400 20.400 12l2.600 2.600-1.400 1.400-2.600-2.600-2.600 2.600L15 14.600 17.600 12z'
+      : 'M15 7.500a5 5 0 0 1 0 9zM15 3.200a9 9 0 0 1 0 17.600v-2.100a7 7 0 0 0 0-13.400z'));
+  };
+  for (const e of ['play', 'pause', 'volumechange']) video.addEventListener(e, draw);
+  video.addEventListener('playing', () => {
+    if (over) return;
+    say('');
+    clearTimeout(steady);
+    steady = setTimeout(() => { tries = 0; }, 30000);
   });
+  draw();
+
+  let hide;
+  const wake = () => {
+    document.body.classList.remove('idle');
+    clearTimeout(hide);
+    hide = setTimeout(() => { if (!video.paused && !over) document.body.classList.add('idle'); }, 3000);
+  };
+  for (const e of ['mousemove', 'mousedown', 'keydown']) addEventListener(e, wake);
+  wake();
+
+  const change = async (way, why) => {
+    const mine = ++turn;
+    video.pause();
+    clearTimeout(steady);
+    say(way === 'again' ? 'Connecting again…' : 'Changing the channel…');
+    let answer = '';
+    try { answer = await (await fetch(address(way), { method: 'POST' })).text(); } catch { /* the app is gone */ }
+    if (mine !== turn) return;
+    if (!answer && way === 'again') return failed(why);
+    if (!answer) { if (!over) { say(''); video.play(); } return; }
+    if (way !== 'again') tries = 0;
+    about = new URLSearchParams(answer);
+    open();
+  };
+  const act = {
+    back: () => tell('back'),
+    previous: () => change('previous'),
+    next: () => change('next'),
+    play: () => { if (over) return; if (video.paused) { video.currentTime = Math.max(video.currentTime, player?.seekRange().end - 15 || 0); video.play(); } else video.pause(); },
+    mute: () => { video.muted = !video.muted; },
+    // Inside the app its own window fills the screen.
+    full: () => about.has('inside') ? tell('fullscreen')
+      : document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(),
+  };
+  for (const [id, run] of Object.entries(act)) $('#' + id).addEventListener('click', (e) => { e.currentTarget.blur(); run(); });
+  video.addEventListener('dblclick', act.full);
+
+  const keys = { ArrowLeft: 'previous', ArrowRight: 'next', PageDown: 'previous', PageUp: 'next', ' ': 'play', k: 'play',
+    m: 'mute', f: 'full', F11: 'full', Escape: 'back', Backspace: 'back' };
+  addEventListener('keydown', (e) => {
+    if (!keys[e.key] || e.metaKey || e.ctrlKey || e.altKey || (e.key === ' ' && e.target.matches('button'))) return;
+    e.preventDefault();
+    if (!e.repeat) act[keys[e.key]]();
+  });
+  addEventListener('contextmenu', (e) => e.preventDefault());
+  addEventListener('pagehide', () => tell('closed'));
+
+  // JioTV refuses a piece of video now and then. Loading once more mostly helps, or else a new address does.
+  const recover = async (error) => {
+    if (over || error.severity === 1) return; // Shaka gets over the small ones by itself
+    if (error.category !== shaka.util.Error.Category.NETWORK || tries >= 4) return failed(error);
+    const mine = ++turn;
+    clearTimeout(steady);
+    say('Connecting again…');
+    await new Promise((r) => setTimeout(r, 700 * ++tries));
+    if (mine === turn) tries % 2 ? open() : change('again', error);
+  };
 
   const failed = (error) => {
-    if (over || error.severity === 1) return; // Shaka gets over the small ones by itself
+    if (over) return;
     over = true;
-    player?.destroy();
-    video.hidden = true;
     const { REQUESTED_KEY_SYSTEM_CONFIG_UNAVAILABLE, LICENSE_REQUEST_FAILED, LICENSE_RESPONSE_REJECTED,
       RESTRICTIONS_CANNOT_BE_MET } = shaka.util.Error.Code;
     document.body.dataset.code = error.code;
+    video.hidden = true;
+    player?.unload();
+    wake();
+    const refused = "JioTV doesn't allow this channel on a computer. It plays in the Android app.";
     say(({
-      [REQUESTED_KEY_SYSTEM_CONFIG_UNAVAILABLE]: "This browser can't play copy-protected video.",
-      [LICENSE_REQUEST_FAILED]: "JioTV doesn't allow this channel on a computer. It plays in the Android app.",
-      [LICENSE_RESPONSE_REJECTED]: "JioTV doesn't allow this channel on a computer. It plays in the Android app.",
+      [REQUESTED_KEY_SYSTEM_CONFIG_UNAVAILABLE]: "This computer can't play copy-protected video.",
+      [LICENSE_REQUEST_FAILED]: refused,
+      [LICENSE_RESPONSE_REJECTED]: refused,
       [RESTRICTIONS_CANNOT_BE_MET]: "This channel doesn't allow this computer's screen. It plays in the Android app.",
-    })[error.code] || `The channel stopped. Close this window and open it again in Apna TV. (${error.code || error})`);
+    })[error.code] || `The channel stopped. Go back and open it again. (${[error.code || error, error.code === 1001 && error.data?.[1]].filter(Boolean).join(', ')})`);
+  };
+
+  // Edge fetches its part for protected video when it is first needed.
+  const ready = async () => {
+    const wish = [{ initDataTypes: ['cenc'], videoCapabilities: [{ contentType: 'video/mp4; codecs="avc1.42E01E"' }] }];
+    for (let i = 0; i < 20; i++) {
+      try { return await navigator.requestMediaKeySystemAccess('com.widevine.alpha', wish); } catch { /* not yet */ }
+      say('Getting ready for protected channels. This is only needed once…');
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  };
+
+  const open = async () => {
+    const mine = ++turn;
+    over = false;
+    video.hidden = false;
+    delete document.body.dataset.code;
+    document.title = $('h1').textContent = about.get('name') || 'Apna TV';
+    say('Opening the channel…');
+    try {
+      await ready();
+      if (mine !== turn) return;
+      player.configure({
+        drm: { servers: { 'com.widevine.alpha': new URL(about.get('base') + 'licence', location.href).href } },
+        manifest: { retryParameters: { maxAttempts: 3, baseDelay: 300, backoffFactor: 1.5 }, defaultPresentationDelay: 12 },
+        streaming: { bufferingGoal: 20, retryParameters: { maxAttempts: 5, baseDelay: 300, backoffFactor: 1.5 } },
+      });
+      await player.load(about.get('video'), null, 'application/dash+xml');
+      if (mine === turn) await video.play().catch(() => { if (video.paused) say('Press play to start.'); });
+    } catch (error) {
+      if (mine === turn && error.code !== shaka.util.Error.Code.LOAD_INTERRUPTED) recover(error);
+    }
   };
 
   (async () => {
@@ -46,12 +168,8 @@
     if (!shaka.Player.isBrowserSupported()) return say("This browser can't play this channel.");
     player = new shaka.Player();
     await player.attach(video);
-    player.addEventListener('error', (e) => failed(e.detail));
-    player.configure({
-      drm: { servers: { 'com.widevine.alpha': new URL('licence', location.href).href } },
-      streaming: { bufferingGoal: 20 },
-    });
-    await player.load(about.get('video'), null, 'application/dash+xml');
-  })().catch(failed);
+    player.addEventListener('error', (e) => recover(e.detail));
+    open();
+  })();
 </script>
 </html>
