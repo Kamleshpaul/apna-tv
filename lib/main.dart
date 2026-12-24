@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart' show CachedNetworkImageProvider;
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ import 'app.dart';
 import 'providers/app_state.dart';
 import 'services/jio/jio_client.dart';
 import 'services/net.dart';
+import 'services/pictures.dart';
 import 'services/store.dart';
 import 'services/tv_player.dart';
 import 'services/updater.dart';
@@ -49,6 +51,7 @@ Future<void> main() async {
     // would then not show where the remote is.
     FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
   }
+  CachedNetworkImageProvider.defaultCacheManager = pictureCache(most: lite ? 600 : 1500); // TVs have little storage
   final state = AppState(
     net: Net(Directory(p.join(dirs[1].path, 'sources'))),
     store: store,

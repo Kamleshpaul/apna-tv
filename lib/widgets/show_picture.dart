@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../theme/theme.dart';
 import 'motion.dart';
+import 'scroll_pace.dart';
 
 /// The flat colour a logo stands on, and whether the logo brings that colour itself and so has no
 /// edges to keep clear of.
@@ -47,9 +48,12 @@ class LogoPlate extends StatefulWidget {
   State<LogoPlate> createState() => _LogoPlateState();
 }
 
-class _LogoPlateState extends State<LogoPlate> {
+class _LogoPlateState extends State<LogoPlate> with WaitsForSlow {
   /// Every logo is measured once.
   static final _grounds = <String, LogoGround>{};
+
+  /// Reading pixels back stops the drawing, so logos are measured one after the other.
+  static Future<void> _turn = Future.value();
   ImageStream? _stream;
   late final _listener = ImageStreamListener(_measure, onError: (_, _) {});
 
@@ -62,6 +66,9 @@ class _LogoPlateState extends State<LogoPlate> {
   }
 
   @override
+  void onReady() => _look();
+
+  @override
   void didUpdateWidget(LogoPlate old) {
     super.didUpdateWidget(old);
     if (old.channel.logo != _url) _look();
@@ -70,13 +77,22 @@ class _LogoPlateState extends State<LogoPlate> {
   void _look() {
     _stream?.removeListener(_listener);
     _stream = null;
-    if (!_url.startsWith('http') || _grounds.containsKey(_url)) return;
+    if (!ready || !_url.startsWith('http') || _grounds.containsKey(_url)) return;
     _stream = ResizeImage(CachedNetworkImageProvider(_url), width: 24).resolve(ImageConfiguration.empty)
       ..addListener(_listener);
   }
 
-  Future<void> _measure(ImageInfo info, bool _) async {
+  void _measure(ImageInfo info, bool _) {
     final url = _url;
+    _turn = _turn.then((_) => _read(info, url));
+  }
+
+  Future<void> _read(ImageInfo info, String url) async {
+    if (!mounted || _grounds.containsKey(url)) {
+      info.dispose();
+      if (mounted) setState(() {});
+      return;
+    }
     final width = info.image.width;
     try {
       final data = await info.image.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
@@ -124,6 +140,8 @@ class _LogoPlateState extends State<LogoPlate> {
           heightFactor: size,
           child: !_url.startsWith('http')
               ? fallback
+              : !ready
+              ? const SizedBox.shrink()
               : CachedNetworkImage(
                   imageUrl: _url,
                   fit: BoxFit.contain,
@@ -168,15 +186,17 @@ class ShowPicture extends StatelessWidget {
     ];
     final url = choice.firstWhere((u) => u.startsWith('http'), orElse: () => '');
     if (url.isEmpty) return LogoPlate(channel, foot: foot);
-    return CachedNetworkImage(
+    const waiting = ColoredBox(color: _clear);
+    final picture = CachedNetworkImage(
       imageUrl: url,
       fit: BoxFit.cover,
       alignment: align,
       memCacheWidth: sharp ? 1280 : (upright ? (lite ? 280 : 420) : (lite ? 540 : 640)),
       fadeInDuration: lite ? Duration.zero : Motion.normal,
-      placeholder: (_, _) => const ColoredBox(color: _clear),
+      placeholder: (_, _) => waiting,
       errorWidget: (_, _, _) => LogoPlate(channel, foot: foot),
     );
+    return WhenSlow(waiting: waiting, child: picture);
   }
 }
 
