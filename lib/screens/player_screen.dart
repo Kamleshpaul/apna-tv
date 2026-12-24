@@ -296,16 +296,78 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _restartHideTimer();
   }
 
-  void _onBrowserCommand(String command) {
-    if (!mounted) return;
+  /// What is chosen on the page of a protected channel, which has the same buttons as this one.
+  Object? _onBrowserCommand(String command, String value) {
+    final appState = _readState();
+    if (!mounted || appState == null) return null;
+    Object? change(VoidCallback go) {
+      final before = _generation;
+      _notice = null;
+      go();
+      return _generation != before ? true : {'notice': ?_notice};
+    }
+
     switch (command) {
       case 'next':
-        _nextChannel();
+        return change(_nextChannel);
       case 'previous':
-        _previousChannel();
+        return change(_previousChannel);
+      case 'last':
+        return change(_lastChannel);
+      case 'tune':
+        return change(() {
+          _digitBuffer = value;
+          _tuneByNumber();
+        });
+      case 'open':
+        final channel = _channels.where((c) => c.id == value).firstOrNull;
+        return channel == null ? null : change(() => _gotoChannel(channel));
+      case 'channels':
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        return {
+          'current': _channel.id,
+          'channels': [
+            for (final c in _channels.map((c) => appState.byId(c.id) ?? c))
+              [c.id, c.number, c.name, c.nowAt(nowMs)?.title ?? c.group],
+          ],
+        };
       case 'back':
         _leave();
+        return null;
+      case 'favourite':
+        _toggleFavourite();
+      case 'quality':
+        if (Quality.values.asNameMap()[value] case final quality?) _chooseQuality(quality);
+      case 'sleep':
+        final minutes = int.tryParse(value) ?? 0;
+        _chooseSleep(minutes == 0 ? null : Duration(minutes: minutes));
+        return {'info': _browserInfo(appState), 'notice': _notice};
+      case 'number':
+        final number = int.tryParse(value) ?? 0;
+        appState.setNumber(_channel, number < 1 ? null : number);
     }
+    return {'info': _browserInfo(appState)};
+  }
+
+  Map<String, Object?> _browserInfo(AppState appState) {
+    final channel = appState.byId(_channel.id) ?? _channel;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final now = channel.nowAt(nowMs), next = channel.nextAt(nowMs);
+    return {
+      'about': _about(channel, const PlayerState()),
+      'logo': channel.logo,
+      'number': channel.number,
+      'ownNumber': appState.settings.numbers.containsKey(channel.id),
+      'favourite': appState.isFavourite(channel.id),
+      'quality': appState.settings.quality.name,
+      'qualities': [
+        for (final q in Quality.values) {'id': q.name, 'label': q.label},
+      ],
+      'sleep': _sleepLabel,
+      'sleeping': appState.sleepAt.value != null,
+      if (now != null) 'now': {'title': now.title, 'start': now.startMs, 'end': now.endMs},
+      if (next != null) 'next': {'title': next.title, 'start': next.startMs},
+    };
   }
 
   void _nextChannel() => _gotoIndex(_index + 1);

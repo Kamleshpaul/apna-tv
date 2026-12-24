@@ -137,14 +137,18 @@ class TvPlayerController extends ValueNotifier<PlayerState> {
   Channel? _protected;
   bool get isProtected => _protected != null;
 
-  /// Hears `next`, `previous` and `back`, chosen on the page that plays a protected channel.
-  void Function(String command)? onBrowserCommand;
+  /// Does what is asked on the page that plays a protected channel; see [BrowserPlayer.onCommand].
+  BrowserCommand? onBrowserCommand;
 
-  void _onBrowser(String command) {
-    if (_disposed) return;
-    if (command == 'again') return unawaited(retry());
-    if (command != 'closed') return onBrowserCommand?.call(command);
+  Object? _onBrowser(String command, String value) {
+    if (_disposed) return null;
+    if (command == 'again') {
+      unawaited(retry());
+      return true;
+    }
+    if (command != 'closed') return onBrowserCommand?.call(command, value);
     if (_protected != null) _sayProtected('The window of this channel was closed.');
+    return null;
   }
 
   void _sayProtected(String text) =>

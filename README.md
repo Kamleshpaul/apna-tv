@@ -95,7 +95,7 @@ Some JioTV channels are copy-protected. Android plays them itself. JioTV decides
 - **Windows** plays them inside the app with Edge's engine, WebView2, which Windows 11 and most Windows 10 computers have.
 - **Mac** needs Google Chrome, Microsoft Edge or Brave. The channel opens in a window that lies exactly over the app.
 
-Left and Right change the channel there, Space pauses, F fills the screen and Esc goes back.
+The player there has the same buttons and keys as the app's own. F or a double click fills the screen, Esc goes back.
 
 ## New versions on Mac and Windows
 

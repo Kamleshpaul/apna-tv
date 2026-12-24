@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
@@ -13,6 +14,8 @@ import '../models/models.dart';
 import 'jio/jio_relay.dart';
 import 'mac_window.dart';
 import 'tv_player.dart' show onMac, onWindows;
+
+typedef BrowserCommand = Object? Function(String command, String value);
 
 /// Plays copy-protected JioTV channels on a Mac or a Windows computer, whose players have no Widevine.
 /// A page of [JioRelay] does have it: on Windows inside the app's window, in Edge's engine
@@ -37,8 +40,9 @@ class BrowserPlayer {
   /// The page asked for another channel and is waiting for its address.
   static Completer<String>? _waiting;
 
-  /// Hears `next`, `previous`, `again`, `back` and `closed` from the page that is open.
-  static void Function(String command)? onCommand;
+  /// Does what is asked on the page that is open. True means that another channel is on its way;
+  /// anything else is told to the page.
+  static BrowserCommand? onCommand;
 
   /// Lets [JioRelay] hand out the page.
   static void setUp() {
@@ -51,37 +55,74 @@ class BrowserPlayer {
     );
   }
 
+  static const _changes = {'next', 'previous', 'open', 'last', 'tune', 'again'};
+
   @visibleForTesting
   static Future<(String, List<int>)?> answer(String name) async {
-    const text = 'text/plain; charset=utf-8';
-    if (RegExp(r'^do-([a-z]+)-(\d+)$').firstMatch(name) case final asked?) {
-      if (asked[2] != '$_turn') return (text, const <int>[]); // a page that is already on its way out
-      final command = asked[1]!;
-      switch (command) {
-        case 'fullscreen':
-          if (onWindows) unawaited(_host.invokeMethod<void>('fullscreen'));
-        case 'next' || 'previous' || 'again':
-          _waiting?.complete('');
-          final waiting = _waiting = Completer();
-          scheduleMicrotask(() => onCommand?.call(command));
-          final address = await waiting.future.timeout(const Duration(seconds: 25), onTimeout: () => '');
-          if (identical(_waiting, waiting)) _waiting = null;
-          return (text, utf8.encode(address));
-        case 'back' || 'closed':
-          unawaited(close()); // first, as a covered app doesn't draw and so can't leave a page
-          scheduleMicrotask(() => onCommand?.call(command));
+    if (RegExp(r'^do-([a-z]+)(?:~(.*))?-(\d+)$').firstMatch(name) case final asked?) {
+      (String, List<int>) json(Object? told) =>
+          ('application/json; charset=utf-8', utf8.encode(jsonEncode(told ?? {})));
+      if (asked[3] != '$_turn') return json(null); // a page that is already on its way out
+      final command = asked[1]!, value = Uri.decodeComponent(asked[2] ?? '');
+      if (command == 'fullscreen') {
+        if (onWindows) unawaited(_host.invokeMethod<void>('fullscreen'));
+        return json(null);
       }
-      return (text, const <int>[]);
+      if (command == 'back' || command == 'closed') {
+        unawaited(close()); // first, as a covered app doesn't draw and so can't leave a page
+        scheduleMicrotask(() => onCommand?.call(command, value));
+        return json(null);
+      }
+      if (!_changes.contains(command)) return json(onCommand?.call(command, value));
+      _waiting?.complete('');
+      final waiting = _waiting = Completer();
+      final told = onCommand?.call(command, value);
+      if (told != true) {
+        if (identical(_waiting, waiting)) _waiting = null;
+        return json(told);
+      }
+      final address = await waiting.future.timeout(const Duration(seconds: 25), onTimeout: () => '');
+      if (identical(_waiting, waiting)) _waiting = null;
+      return json({if (address.isNotEmpty) 'open': address});
+    }
+    if (RegExp(r'^inter-[4-7]00\.ttf$').hasMatch(name)) {
+      return ('font/ttf', await _asset('assets/fonts/I${name.substring(1)}'));
     }
     return switch (name) {
-      'watch' => ('text/html; charset=utf-8', await _asset('watch.html')),
-      'shaka.js' => ('text/javascript; charset=utf-8', await _asset('shaka.js')),
+      'watch' => ('text/html; charset=utf-8', await _asset('assets/browser/watch.html')),
+      'shaka.js' => ('text/javascript; charset=utf-8', await _asset('assets/browser/shaka.js')),
+      'icons.js' => (
+        'text/javascript; charset=utf-8',
+        utf8.encode('const ICONS = ${jsonEncode(_icons.map((name, icon) => MapEntry(name, icon.codePoint)))};'),
+      ),
+      'icons.ttf' => ('font/ttf', await _asset('packages/cupertino_icons/assets/CupertinoIcons.ttf')),
       _ => null,
     };
   }
 
-  static Future<Uint8List> _asset(String name) async =>
-      Uint8List.sublistView(await rootBundle.load('assets/browser/$name'));
+  /// The signs of the player's own buttons. Named here, they also stay in the font when the app is built.
+  static const _icons = {
+    'back': CupertinoIcons.chevron_back,
+    'play': CupertinoIcons.play_fill,
+    'pause': CupertinoIcons.pause_fill,
+    'heart': CupertinoIcons.heart,
+    'heartFull': CupertinoIcons.heart_fill,
+    'list': CupertinoIcons.list_bullet,
+    'last': CupertinoIcons.arrow_right_arrow_left,
+    'quality': CupertinoIcons.slider_horizontal_3,
+    'sleep': CupertinoIcons.moon_fill,
+    'fit': CupertinoIcons.arrow_up_left_arrow_down_right,
+    'fill': CupertinoIcons.arrow_down_right_arrow_up_left,
+    'number': CupertinoIcons.number,
+    'audio': CupertinoIcons.music_note,
+    'captions': CupertinoIcons.captions_bubble,
+    'check': CupertinoIcons.checkmark_alt,
+    'warning': CupertinoIcons.exclamationmark_triangle,
+    'again': CupertinoIcons.arrow_clockwise,
+    'next': CupertinoIcons.forward_end_fill,
+  };
+
+  static Future<Uint8List> _asset(String name) async => Uint8List.sublistView(await rootBundle.load(name));
 
   /// The page that plays [channel], or null when it isn't a protected channel of the relay.
   @visibleForTesting

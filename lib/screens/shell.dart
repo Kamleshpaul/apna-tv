@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../models/models.dart';
 import '../providers/app_state.dart';
+import '../services/browser_player.dart';
 import '../services/tv_player.dart' show onDesktop;
 import '../services/updater.dart';
 import '../theme/theme.dart';
@@ -141,6 +142,7 @@ class _ShellState extends State<Shell> {
   /// The sleep timer has run out: the player goes, and with it what kept the screen on.
   void _sleep() {
     if (!mounted) return;
+    if (onDesktop) unawaited(BrowserPlayer.close());
     Navigator.of(context).popUntil((route) => route.isFirst);
     if (!onDesktop) unawaited(SystemNavigator.pop());
   }

@@ -87,22 +87,27 @@ void main() {
     await BrowserPlayer.close();
     final turn = BrowserPlayer.turn;
     final heard = <String>[];
-    BrowserPlayer.onCommand = heard.add;
-    expect((await BrowserPlayer.answer('do-next-${turn - 1}'))!.$2, isEmpty);
+    BrowserPlayer.onCommand = (command, value) {
+      heard.add('$command $value');
+      return command == 'info' ? {'info': value} : true;
+    };
+    Object? told((String, List<int>)? reply) => jsonDecode(utf8.decode(reply!.$2));
+    expect(told(await BrowserPlayer.answer('do-next-${turn - 1}')), isEmpty);
     expect(heard, isEmpty);
 
     final reply = BrowserPlayer.answer('do-next-$turn');
     await pumpEventQueue();
-    expect(heard, ['next']);
+    expect(heard, ['next ']);
+    expect(told(await BrowserPlayer.answer('do-info~m3u%3Aa%2F-b-$turn')), {'info': 'm3u:a/-b'});
     await BrowserPlayer.close(unlessWaiting: true);
     await BrowserPlayer.open(locked);
-    final next = Uri.splitQueryString(utf8.decode((await reply)!.$2));
+    final next = Uri.splitQueryString((told(await reply)! as Map)['open'] as String);
     expect((next['name'], next['turn']), ('Star & Co #1', '${turn + 1}'));
 
     final given = BrowserPlayer.answer('do-previous-${turn + 1}');
     await pumpEventQueue();
     await BrowserPlayer.close(); // the next channel is an ordinary one
-    expect((await given)!.$2, isEmpty);
+    expect(told(await given), isEmpty);
   });
 
   for (final (platform, inBrowser) in [

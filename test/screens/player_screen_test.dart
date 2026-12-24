@@ -36,13 +36,13 @@ class FakeTvPlayerController extends TvPlayerController {
   bool captionsOn = false;
 
   PlayerState _reported(PlayerStatus status, {String? error}) => PlayerState(
-        status: status,
-        error: error,
-        videoHeight: height,
-        audioTracks: tracks,
-        hasCaptions: captionsAvailable,
-        captionsOn: captionsOn,
-      );
+    status: status,
+    error: error,
+    videoHeight: height,
+    audioTracks: tracks,
+    hasCaptions: captionsAvailable,
+    captionsOn: captionsOn,
+  );
 
   void emit(PlayerStatus status, {String? error}) => value = _reported(status, error: error);
 
@@ -97,13 +97,13 @@ class FakeTvPlayerController extends TvPlayerController {
 }
 
 Channel chan(String id, String name, {int? number, List<Programme> programmes = const []}) => Channel(
-      id: id,
-      source: Source.samsung,
-      name: name,
-      url: 'http://example/$id',
-      number: number,
-      programmes: programmes,
-    );
+  id: id,
+  source: Source.samsung,
+  name: name,
+  url: 'http://example/$id',
+  number: number,
+  programmes: programmes,
+);
 
 Future<void> pumpPlayer(
   WidgetTester tester, {
@@ -189,10 +189,8 @@ bool buttonHasFocus(WidgetTester tester, Key key) {
 bool panelHasFocus(String key) =>
     FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<Pressable>()?.key == ValueKey(key);
 
-bool rootHasFocus(WidgetTester tester) => tester
-    .widget<Focus>(find.byKey(const ValueKey('player-root-focus')))
-    .focusNode!
-    .hasPrimaryFocus;
+bool rootHasFocus(WidgetTester tester) =>
+    tester.widget<Focus>(find.byKey(const ValueKey('player-root-focus'))).focusNode!.hasPrimaryFocus;
 
 void main() {
   late Directory dir;
@@ -217,11 +215,11 @@ void main() {
   });
 
   AppState makeState({bool isTv = true, Quality quality = Quality.auto}) => AppState(
-        net: Net(Directory('${dir.path}/cache')),
-        store: Store(dir),
-        isTv: isTv,
-        settings: AppSettings(quality: quality, iptvEnabled: false),
-      );
+    net: Net(Directory('${dir.path}/cache')),
+    store: Store(dir),
+    isTv: isTv,
+    settings: AppSettings(quality: quality, iptvEnabled: false),
+  );
 
   testWidgets('opens the start channel with the saved quality and marks it watched', (tester) async {
     final state = makeState(quality: Quality.medium);
@@ -239,12 +237,23 @@ void main() {
 
   testWidgets('shows tuning while buffering, then programme, height and clock when playing', (tester) async {
     final now = DateTime.now().millisecondsSinceEpoch;
-    final gamma = chan('c', 'Gamma', number: 12, programmes: [
-      Programme('Morning Show', now - const Duration(minutes: 10).inMilliseconds,
-          now + const Duration(minutes: 50).inMilliseconds),
-      Programme('News', now + const Duration(minutes: 50).inMilliseconds,
-          now + const Duration(minutes: 110).inMilliseconds),
-    ]);
+    final gamma = chan(
+      'c',
+      'Gamma',
+      number: 12,
+      programmes: [
+        Programme(
+          'Morning Show',
+          now - const Duration(minutes: 10).inMilliseconds,
+          now + const Duration(minutes: 50).inMilliseconds,
+        ),
+        Programme(
+          'News',
+          now + const Duration(minutes: 50).inMilliseconds,
+          now + const Duration(minutes: 110).inMilliseconds,
+        ),
+      ],
+    );
     final state = makeState();
     final fake = FakeTvPlayerController();
     await pumpPlayer(tester, state: state, fake: fake, list: [gamma], start: gamma);
@@ -261,9 +270,7 @@ void main() {
     expect(find.textContaining('Samsung TV Plus'), findsWidgets);
     expect(find.byType(ProgressLine), findsOneWidget);
     expect(
-      find.byWidgetPredicate(
-        (w) => w is Text && w.data != null && RegExp(r'^\d{2}:\d{2}$').hasMatch(w.data!),
-      ),
+      find.byWidgetPredicate((w) => w is Text && w.data != null && RegExp(r'^\d{2}:\d{2}$').hasMatch(w.data!)),
       findsWidgets,
     );
     await finish(tester);
@@ -335,6 +342,34 @@ void main() {
     await tester.tap(find.text('Watch'));
     await tester.pump();
     expect((fake.browserCalls, fake.retryCalls), (1, 0));
+    await finish(tester);
+  });
+
+  testWidgets('the page of a protected channel works like the player', (tester) async {
+    final state = makeState();
+    final fake = FakeTvPlayerController();
+    await pumpPlayer(tester, state: state, fake: fake, list: channels, start: channels[0]);
+    final ask = fake.onBrowserCommand!;
+    Map<Object?, Object?> info(Object? told) => (told! as Map)['info'] as Map;
+
+    expect(info(ask('info', ''))['favourite'], isFalse);
+    expect(info(ask('favourite', ''))['favourite'], isTrue);
+    expect(state.isFavourite('a'), isTrue);
+    expect(info(ask('quality', 'low'))['quality'], 'low');
+    expect(info(ask('sleep', '30'))['sleeping'], isTrue);
+    expect(info(ask('sleep', '0'))['sleeping'], isFalse);
+    final list = ask('channels', '')! as Map;
+    expect((list['current'], (list['channels'] as List).length), ('a', channels.length));
+
+    expect(ask('open', 'c'), isTrue);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(fake.opens.last.channel.id, 'c');
+    expect(ask('open', 'gone'), isNull);
+    expect(ask('tune', '9876'), {'notice': 'No channel 9876'});
+    expect(ask('previous', ''), isTrue);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(fake.opens.last.channel.id, 'b');
+    await tester.pump(const Duration(seconds: 5));
     await finish(tester);
   });
 
@@ -955,14 +990,23 @@ void main() {
     final now = DateTime.now().millisecondsSinceEpoch;
     final longName = 'A very long channel name that keeps going and going and going';
     final list = [
-      chan('x', longName, number: 5, programmes: [
-        Programme('An extremely long programme title that also keeps going here',
+      chan(
+        'x',
+        longName,
+        number: 5,
+        programmes: [
+          Programme(
+            'An extremely long programme title that also keeps going here',
             now - const Duration(minutes: 20).inMilliseconds,
-            now + const Duration(minutes: 40).inMilliseconds),
-        Programme('Next programme with another quite long title for the row',
             now + const Duration(minutes: 40).inMilliseconds,
-            now + const Duration(minutes: 100).inMilliseconds),
-      ]),
+          ),
+          Programme(
+            'Next programme with another quite long title for the row',
+            now + const Duration(minutes: 40).inMilliseconds,
+            now + const Duration(minutes: 100).inMilliseconds,
+          ),
+        ],
+      ),
     ];
     final state = makeState();
     final fake = FakeTvPlayerController()
@@ -972,8 +1016,15 @@ void main() {
         AudioTrack(index: 1, label: 'Spanish', selected: false),
       ]
       ..captionsAvailable = true;
-    await pumpPlayer(tester,
-        state: state, fake: fake, list: list, start: list[0], size: const Size(640, 360), textScale: 1.5);
+    await pumpPlayer(
+      tester,
+      state: state,
+      fake: fake,
+      list: list,
+      start: list[0],
+      size: const Size(640, 360),
+      textScale: 1.5,
+    );
     fake.emit(PlayerStatus.playing);
     await tester.pump();
     await tapKey(tester, const ValueKey('audio-button'));
@@ -986,14 +1037,23 @@ void main() {
     final now = DateTime.now().millisecondsSinceEpoch;
     final longName = 'A very long channel name that keeps going and going and going';
     final list = [
-      chan('x', longName, number: 5, programmes: [
-        Programme('An extremely long programme title that also keeps going here',
+      chan(
+        'x',
+        longName,
+        number: 5,
+        programmes: [
+          Programme(
+            'An extremely long programme title that also keeps going here',
             now - const Duration(minutes: 20).inMilliseconds,
-            now + const Duration(minutes: 40).inMilliseconds),
-        Programme('Next programme with another quite long title for the row',
             now + const Duration(minutes: 40).inMilliseconds,
-            now + const Duration(minutes: 100).inMilliseconds),
-      ]),
+          ),
+          Programme(
+            'Next programme with another quite long title for the row',
+            now + const Duration(minutes: 40).inMilliseconds,
+            now + const Duration(minutes: 100).inMilliseconds,
+          ),
+        ],
+      ),
     ];
     final state = makeState(isTv: false);
     final fake = FakeTvPlayerController()
@@ -1003,8 +1063,15 @@ void main() {
         AudioTrack(index: 1, label: 'Spanish', selected: false),
       ]
       ..captionsAvailable = true;
-    await pumpPlayer(tester,
-        state: state, fake: fake, list: list, start: list[0], size: const Size(360, 640), textScale: 1.5);
+    await pumpPlayer(
+      tester,
+      state: state,
+      fake: fake,
+      list: list,
+      start: list[0],
+      size: const Size(360, 640),
+      textScale: 1.5,
+    );
     fake.emit(PlayerStatus.playing);
     await tester.pump();
     expect(tester.takeException(), isNull);
